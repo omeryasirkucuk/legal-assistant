@@ -1,5 +1,12 @@
 # Local changelog
 
+## 0.13.0 · 2026-11-29
+
+- Rebuild the API and web client. No database migration is required; the corpus tables and their indexes (HNSW on embeddings, GIN on full text) are unchanged.
+- The decision archive is loaded on the VM as a separate background job, not by the release: copy the two yargitay parquet shards of the public dataset to `/opt/legal-folonto/var/corpus/raw/yargitay/`, then run the ingest and the embedding as one-off compose tasks (see docs/DEPLOYMENT.md, "Decision archive"). The ingest itself takes well under an hour; the embedding of ~300k chunks takes a few hours on the VM's four ARM cores. Both log progress, are safe to stop, and resume by re-running the same command (already-present decisions and chunks are skipped).
+- Monitoring: `sudo docker logs -f caselaw-ingest` and `sudo docker logs -f caselaw-embed` print per-batch progress ("N selected, M new decisions" / "N/M chunks, rate/s, ~min left"). The API stays live throughout.
+- Verify with questions that used to miss the local archive, for example "Yargıtay konut kirasında tahliye davasını hangi şartta kabul ediyor?" or a traffic-damage compensation question; relevant Yargıtay passages should now appear among the sources without the live service.
+
 ## 0.12.0 · 2026-11-28
 
 - Rebuild the API and web client after updating. No database migration is required, but the statute index must be extended: the release readiness check fails until the new core laws are indexed and runs the sync itself (about ten minutes on the VM; the sync waits out the official service's rate-limit cooldown once). To run it manually: `uv run --locked python -m legal_api.corpus.statutes` from `services/api`.

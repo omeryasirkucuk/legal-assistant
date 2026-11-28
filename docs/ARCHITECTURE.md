@@ -44,7 +44,7 @@ code, comments and docs are English.
 
 | Table | Content |
 |---|---|
-| `corpus_decisions`, `corpus_chunks` | Local decision archive. Development subset: 6,693 Court of Cassation decisions from 2025-26 (civil chambers 1, 2, 3, 12, General Assembly of Civil Chambers, criminal chamber 1), 27,562 chunks with embeddings. Source: Hugging Face `mrfg/turkish-court-decisions` (CC0, 11M decisions, snapshot of August 2026). Document ids match the Ministry's public pages (`https://mevzuat.adalet.gov.tr/ictihat/<id>`). |
+| `corpus_decisions`, `corpus_chunks` | Local decision archive. Production: about 52,000 Court of Cassation decisions from 2024-26 — every civil and criminal chamber plus both general assemblies, selected by per-chamber caps and a daily-practice topic filter (`--topic`), about 6 chunks per decision with embeddings. Source: Hugging Face `mrfg/turkish-court-decisions` (CC0, 11M decisions, snapshot of August 2026). Document ids match the Ministry's public pages (`https://mevzuat.adalet.gov.tr/ictihat/<id>`). |
 | `statute_articles` | Statute index: 60 core laws, about 10,400 articles — the daily codes (constitution, civil, obligations, civil procedure, enforcement, commercial, criminal, criminal procedure, administrative procedure) plus the laws the codes do not cover (tax, social security, traffic, citizenship, data protection, intellectual property, public administration, finance, notary, mediation, foundations and more). One row per article including lettered, additional and temporary articles; full text, marginal title, embedding. Synced from Bedesten's consolidated law documents; laws recovered live during an answer are kept here too (corpus/statutes.persist_law), so the index grows with the questions asked. |
 | `users`, `chats`, `messages`, `message_evidence` | Accounts, conversations, answers (`messages.meta.answer` holds the structured answer, `meta.detail` the cached detail section, `meta.cost_usd` the spend) and every source an answer used, so citations stay viewable later. |
 | `llm_connection_settings` | Admin-managed provider endpoint, encrypted key and model ids. |
@@ -152,5 +152,19 @@ cd services/api
 uv run python -m legal_api.corpus.statutes                       # sync the statute index
 uv run python -m legal_api.corpus.ingest FILE.parquet --chamber "3. Hukuk Dairesi=1500"
 uv run python -m legal_api.corpus.embed                          # embed decision chunks
+```
+
+The ingest takes several parquet files or directories at once, and chamber caps apply
+across all of them together. A `--topic` keyword filter (comma-separated, Turkish
+case-folding) keeps only decisions whose text mentions one of the given practice topics,
+and re-running skips decisions already present, so an interrupted ingest resumes:
+
+```bash
+uv run python -m legal_api.corpus.ingest var/corpus/raw/yargitay/ \
+    --chamber "3. Hukuk Dairesi=2800,Ceza Genel Kurulu=705" \
+    --topic "kira,tahliye,icra,tüketici,tazminat"
+```
+
+```bash
 uv run python -m legal_api.evaluation.golden --only icra-0 --max-usd 0.2
 ```

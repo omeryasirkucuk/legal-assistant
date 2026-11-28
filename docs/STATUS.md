@@ -23,7 +23,7 @@ The measurements and probes below describe the October evaluation runs.
 - Follow-up routing: reformat requests answered from the previous answer without retrieval;
   follow-up questions retrieved together with the question they follow.
 - Decision search mode without an LLM.
-- Statute index (60 core laws, about 10,400 articles; recovered laws are kept) and a 6,693-decision local archive with embeddings.
+- Statute index (60 core laws, about 10,400 articles; recovered laws are kept) and a local case-law archive of about 52,000 Court of Cassation decisions (2024-26, every civil and criminal chamber, daily-practice topics) with embeddings.
 - Live official sources: Bedesten decisions and legislation, Constitutional Court.
 - Petition drafting (D45-D60): case kinds and guides, asking only when key facts are missing,
   a sample library (Word, PDF, UDF) with duplicate detection, style learning, requests settled
@@ -95,9 +95,11 @@ article with its full text ("does this article state a rule that answers the que
 
 1. **Run-to-run variance** of the earlier pipeline's plans no longer applies to chat answers
    (D26); in the new pipeline, retrieval and the written reasoning still vary (see 10).
-2. **Case law is thin.** The local archive is a 6,693-decision subset; live search (D23) finds
-   decisions on point only sometimes (the proof-of-cohabitation question missed it in most
-   runs). Decision passages are used when a sub-question asks for practice.
+2. **Case law coverage is bounded by the archive.** The local archive holds about 52,000
+   Court of Cassation decisions from 2024-26 across every civil and criminal chamber, which
+   answers everyday-practice questions locally; rarer questions still fall back to live
+   search (D23), which finds decisions on point only sometimes. Decision passages are used
+   when a sub-question asks for practice.
 3. **Successor picking for repealed-law references** is a majority vote and can still miss
    (the 30-day period was missing in one of the last runs).
 4. The earlier pipeline's gist lines (dropped side details, repeated case names) no longer
@@ -105,7 +107,8 @@ article with its full text ("does this article state a rule that answers the que
 5. **Latency** 10-40 s per question (median 16 s on the golden set, D26); live decision search adds a few seconds per sub-question
    that asks for case law (one request per second to the service).
 6. `eval/golden` expected points were drafted without a lawyer; they need review.
-7. The local decision archive is a small development subset.
+7. The local decision archive covers 2024-26 Court of Cassation practice; older rulings and
+   other high courts (Danıştay, Constitutional Court) are not in it yet.
 8. Answer runs are kept in API process memory (D25): restarting the API during an answer
    loses that answer (the question can be asked again with one click, D34); several API
    workers would need a shared store.

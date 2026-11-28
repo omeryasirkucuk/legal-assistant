@@ -1,9 +1,15 @@
 """Load decisions from the public dataset's parquet files into the local corpus.
 
-    uv run python -m legal_api.corpus.ingest FILE.parquet [--chamber NAME=LIMIT ...] [--limit N]
+    uv run python -m legal_api.corpus.ingest FILE.parquet [FILE2.parquet ...|DIR]
+        [--chamber NAME=LIMIT ...] [--limit N] [--topic KEYWORD ...]
 
-Without --chamber every row is loaded (up to --limit). Re-running skips decisions that are
-already present. Embeddings are computed separately (legal_api.corpus.embed).
+Each argument may be a parquet file or a directory of parquet files; chamber caps and the
+row limit apply across all of them together. `--topic` keeps only decisions whose text
+mentions at least one of the given practice keywords (Turkish case-folding applies), so
+the archive grows with decisions on everyday disputes instead of a blind sample.
+Without --chamber every row is loaded (up to --limit). Re-running skips decisions that
+are already present, so an interrupted run resumes where it stopped. Embeddings are
+computed separately (legal_api.corpus.embed).
 """
 
 from __future__ import annotations
@@ -19,33 +25,66 @@ import pyarrow.parquet as pq
 from legal_api.config import get_settings
 from legal_api.corpus.chunking import chunk_text
 from legal_api.corpus.records import DecisionRecord, from_dataset_row
+from legal_api.grounding.normalize import tr_fold
 
 COLUMNS = ["id", "source", "document_id", "court", "esas_no", "karar_no", "karar_tarihi",
            "text", "raw_sha256"]
+
+BATCH = 500
+
+# Cheap Turkish case-fold for the topic scan: full tr_fold() normalises the whole text
+# (NFC, whitespace collapse), which costs milliseconds per decision on an ARM server.
+_TOPIC_FOLD = str.maketrans({"I": "ı", "İ": "i", "Ç": "ç", "Ğ": "ğ", "Ö": "ö",
+                             "Ş": "ş", "Ü": "ü"})
+
+
+def topic_match(text: str, topics: set[str]) -> bool:
+    return any(word in text.translate(_TOPIC_FOLD).lower() for word in topics)
 
 
 def asyncpg_dsn() -> str:
     return get_settings().database_url.replace("postgresql+asyncpg://", "postgresql://", 1)
 
 
-def select_rows(path: Path, chamber_limits: dict[str, int] | None, limit: int | None):
-    table = pq.read_table(path, columns=COLUMNS)
+def parquet_files(paths: list[Path]) -> list[Path]:
+    files: list[Path] = []
+    for path in paths:
+        if not path.exists():
+            raise SystemExit(f"no parquet files at {path}")
+        found = sorted(path.glob("*.parquet")) if path.is_dir() else [path]
+        if not found:
+            raise SystemExit(f"no parquet files at {path}")
+        files.extend(found)
+    return files
+
+
+def parse_topics(raw: list[str]) -> set[str]:
+    """Fold comma-separated keyword lists into one case-insensitive set."""
+    keywords = {word.strip() for item in raw for word in item.split(",")}
+    return {tr_fold(word) for word in keywords if word}
+
+
+def select_rows(files: list[Path], chamber_limits: dict[str, int] | None, limit: int | None,
+                topics: set[str] | None = None):
     taken: Counter[str] = Counter()
     total = 0
-    for batch in table.to_batches(max_chunksize=2048):
-        for row in batch.to_pylist():
-            if limit is not None and total >= limit:
-                return
-            if not row.get("text"):
-                continue
-            court = (row.get("court") or "").strip()
-            if chamber_limits is not None:
-                cap = chamber_limits.get(court)
-                if cap is None or taken[court] >= cap:
+    for file in files:
+        for batch in pq.ParquetFile(file).iter_batches(batch_size=2048, columns=COLUMNS):
+            for row in batch.to_pylist():
+                if limit is not None and total >= limit:
+                    return
+                if not row.get("text"):
                     continue
-            taken[court] += 1
-            total += 1
-            yield row
+                if topics and not topic_match(row["text"], topics):
+                    continue
+                court = (row.get("court") or "").strip()
+                if chamber_limits is not None:
+                    cap = chamber_limits.get(court)
+                    if cap is None or taken[court] >= cap:
+                        continue
+                taken[court] += 1
+                total += 1
+                yield row
 
 
 async def insert(conn: asyncpg.Connection, records: list[DecisionRecord]) -> int:
@@ -88,31 +127,45 @@ async def cache_decisions(conn: asyncpg.Connection, records: list[DecisionRecord
                 )
 
 
-async def run(path: Path, chamber_limits: dict[str, int] | None, limit: int | None) -> None:
+async def run(files: list[Path], chamber_limits: dict[str, int] | None, limit: int | None,
+              topics: set[str] | None = None) -> None:
     conn = await asyncpg.connect(asyncpg_dsn())
     try:
         batch: list[DecisionRecord] = []
         loaded = 0
-        for row in select_rows(path, chamber_limits, limit):
+        scanned = 0
+        for row in select_rows(files, chamber_limits, limit, topics):
             batch.append(from_dataset_row(row))
-            if len(batch) == 500:
+            if len(batch) == BATCH:
                 loaded += await insert(conn, batch)
+                scanned += len(batch)
+                print(f"{scanned} selected, {loaded} new decisions", flush=True)
                 batch.clear()
         if batch:
             loaded += await insert(conn, batch)
-        print(f"{path.name}: loaded {loaded} new decisions")
+            scanned += len(batch)
+        names = ", ".join(f.name for f in files)
+        print(f"{names}: selected {scanned}, loaded {loaded} new decisions", flush=True)
     finally:
         await conn.close()
 
 
+def chamber_limits(specs: list[str]) -> dict[str, int] | None:
+    """Parse `NAME=LIMIT` chamber caps, several per flag when comma-separated."""
+    pairs = [part for spec in specs for part in spec.split(",") if part.strip()]
+    return {name.strip(): int(cap) for name, cap in
+            (pair.rsplit("=", 1) for pair in pairs)} or None
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("file", type=Path)
+    parser.add_argument("files", type=Path, nargs="+")
     parser.add_argument("--chamber", action="append", default=[], metavar="NAME=LIMIT")
     parser.add_argument("--limit", type=int)
+    parser.add_argument("--topic", action="append", default=[], metavar="KEYWORD")
     args = parser.parse_args()
-    limits = {name: int(cap) for name, cap in (c.rsplit("=", 1) for c in args.chamber)} or None
-    asyncio.run(run(args.file, limits, args.limit))
+    topics = parse_topics(args.topic) or None
+    asyncio.run(run(parquet_files(args.files), chamber_limits(args.chamber), args.limit, topics))
 
 
 if __name__ == "__main__":

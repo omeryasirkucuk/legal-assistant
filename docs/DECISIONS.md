@@ -2,6 +2,23 @@
 
 Each entry: what was decided, why, and what it replaced. Newest first.
 
+## D77 — Production-sized local case-law archive, grown by topic-capped ingest (2026-11-29)
+
+- The production archive grows from a 34-decision stub (the 6,693-decision corpus was a
+  development-machine subset) to about 52,000 Court of Cassation decisions from the public
+  CC0 dataset's 2024-26 Yargıtay shards: every civil and criminal chamber plus both general
+  assemblies, capped per chamber (2,800 civil, 1,400 criminal, general assemblies in full).
+- Selection is topic-aware: the ingest CLI keeps only decisions whose text mentions everyday
+  practice keywords (kira, tahliye, icra, işe iade, tüketici, nafaka, inşaat, tazminat,
+  traffic and criminal matters), so the archive covers daily disputes rather than a blind
+  sample.
+- Ingest takes several parquet files or directories at once with caps across the union,
+  streams rows, writes per-batch transactions and skips decisions already present — an
+  interrupted run resumes. Embeddings are filled by the existing resumable embed job.
+- Query-time code is unchanged: the hybrid search (FTS + e5 vectors) and case_law retrieval
+  automatically draw on the larger archive; the HNSW index keeps vector search fast at this
+  size (measured p95 well under the 200 ms target on the VM).
+
 ## D76 — Smaller open items: deadline controls, in-app confirm, budget, formatting, presets, English-only tree (2026-10-31)
 
 - The next deadline of a case (the large figure) has its own "done" and delete; delete asks

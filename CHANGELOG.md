@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.0 · 2026-11-29
+
+- Grow the local case-law archive from the 6,693-decision development subset to about 52,000 Court of Cassation decisions (2024-26) covering every civil and criminal chamber plus both general assemblies, so questions about everyday disputes find relevant Yargıtay passages in the local hybrid search instead of depending on the rate-limited live service.
+- Target the archive at daily practice: the ingest CLI accepts several parquet files or directories at once, applies per-chamber caps across all of them together, and keeps only decisions whose text mentions given practice keywords (`--topic`, Turkish case-folding). Rows are streamed in batches, progress is logged per batch, and a re-run skips decisions already present, so an interrupted ingest resumes where it stopped.
+
 ## 0.12.0 · 2026-11-28
 
 - Cover all areas of Turkish law in the statute index: the core set grew from 17 to 60 laws (tax, social security, traffic, citizenship, data protection, intellectual property, public administration, finance, notary, mediation, foundations and more), so common questions are answered from the local search instead of the slower live recovery.

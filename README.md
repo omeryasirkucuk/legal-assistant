@@ -101,13 +101,19 @@ the API over HTTPS. An alternate web API URL goes in `apps/web/.env.local` as
 `make corpus` uses the public legislation service and downloads the local embedding model on
 first use. Run it again to refresh the index. `GET /health` reports database and pgvector
 status. `GET /ready` returns HTTP 503 until the required core laws are indexed and lists
-missing law numbers. To populate the optional local decision archive, follow the ingestion
-commands in [Architecture](docs/ARCHITECTURE.md#running-locally).
+missing law numbers.
 
 The index carries 60 core laws across the areas of Turkish law, and it grows on demand:
 when an answer recovers a law from the official consolidated legislation service, that law
 is kept in the index in the background, so the next question on the same topic is answered
 from the local search without the live fetch, its rate limit and its screening cost.
+
+The local decision archive carries about 52,000 Court of Cassation decisions (2024-26) from
+every civil and criminal chamber, selected for everyday practice by the topic-capped
+ingest (`--topic` keyword filter, per-chamber caps, resumable batches), so case-law
+questions are answered from the local hybrid search before the rate-limited live service.
+To populate it in a new environment, follow the ingestion commands in
+[Architecture](docs/ARCHITECTURE.md#running-locally).
 
 Maintain the dated calculator tables in `locales/tr`. Fee and severance results require a table
 covering the requested period. Interest calculations report the covered days and identify any

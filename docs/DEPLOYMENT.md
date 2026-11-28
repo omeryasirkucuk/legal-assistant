@@ -49,10 +49,41 @@ run Compose with `up -d --no-build api web` using the production env file and Co
 and verify the endpoints below. For a schema rollback, follow the matching database recovery plan.
 
 The first corpus run downloads the embedding model. Later runs use its separate cache volume.
-Load the optional local decision archive using the ingestion commands in
-[Architecture](ARCHITECTURE.md#running-locally). With the current OpenRouter connection,
+With the current OpenRouter connection,
 inference can send request and document excerpts to the model provider. See
 [Client data protection](PRIVACY.md) to configure a protected deployment.
+
+## Decision archive
+
+The local decision archive is loaded once per environment, separately from the release,
+and the API stays live throughout. Copy the parquet shards of the public Court of
+Cassation dataset (Hugging Face `mrfg/turkish-court-decisions`, CC0) to
+`/opt/legal-folonto/var/corpus/raw/yargitay/`, then run the ingest as a one-off Compose
+task with the shards mounted read-only (the Compose file mounts no host paths itself):
+
+```sh
+sudo docker compose --env-file deploy/.env -f deploy/compose.yml run -d --name caselaw-ingest \
+    -v /opt/legal-folonto/var/corpus:/corpus:ro \
+    api python -m legal_api.corpus.ingest /corpus/raw/yargitay/train-00015-of-00017.parquet \
+        /corpus/raw/yargitay/train-00016-of-00017.parquet \
+        --chamber "1. Hukuk Dairesi=2800,...,Hukuk Genel Kurulu=1274" \
+        --chamber "1. Ceza Dairesi=1400,...,Ceza Genel Kurulu=705" \
+        --topic "kira,tahliye,icra,iflas,işe iade,kıdem,ibra,tüketici,ayıp,nafaka,velayet,boşanma,mal rejimi,inşaat,geçici kabul,ruhsat,tazminat,trafik,taşeron,sözleşme,tapu,mülkiyet,kat mukabili,arsa,faiz,hırsızlık,yaralama,dolandırıc,uyuşturuc,gücü kötüye,tehdit,hakaret,tck"
+```
+
+Then embed the new chunks (fills only chunks whose embedding is NULL):
+
+```sh
+sudo docker compose --env-file deploy/.env -f deploy/compose.yml run -d --name caselaw-embed \
+    api python -m legal_api.corpus.embed
+```
+
+Both print per-batch progress (`docker logs -f caselaw-ingest` / `caselaw-embed`), are safe
+to stop, and resume by re-running the same command: decisions already present are skipped
+and only missing embeddings are computed. Remove the finished one-off containers
+(`docker rm caselaw-ingest caselaw-embed`) afterwards. Keep the database below 10 GB and
+re-check a vector search's latency with `EXPLAIN ANALYZE` whenever the archive grows
+steeply.
 
 ## Route and verify
 
