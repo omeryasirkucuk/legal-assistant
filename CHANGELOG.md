@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.14.0 · 2026-11-29
+
+- Cache the research layer for independently asked questions: a repeated question skips statute search, decision-model screening, live statute recovery and case-law search, and replays the stored sources in seconds at no research cost. Statute sources are cached as (law number, article label) references and re-read from the local statute index, so article text stays in one place; decision passages and sources not in the database are embedded in the cache row, which stays within tens of kilobytes.
+- Keep the cache correct and bounded: rows expire after 14 days (`CACHED_RESEARCH_TTL_DAYS`), the table is capped at 20,000 rows with the oldest deleted first (`CACHED_RESEARCH_ROWS`), every statute corpus sync empties it, and a row whose references no longer resolve is rebuilt by a fresh research run. Follow-up, reformat and direct turns and protected mode never touch the cache; the understand and write layers always run, with the answer trace recording `cache: hit | miss | stale`.
+
 ## 0.13.0 · 2026-11-29
 
 - Grow the local case-law archive from the 6,693-decision development subset to about 52,000 Court of Cassation decisions (2024-26) covering every civil and criminal chamber plus both general assemblies, so questions about everyday disputes find relevant Yargıtay passages in the local hybrid search instead of depending on the rate-limited live service.

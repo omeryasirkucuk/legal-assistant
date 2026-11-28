@@ -51,6 +51,11 @@ DIRECT_RULE = INSTRUCTIONS + (
 _persist_tasks: set[asyncio.Task] = set()   # keeps background law-indexing tasks alive
 
 
+def pending_persistence() -> set[asyncio.Task]:
+    """Law-indexing tasks still running in the background for this process."""
+    return set(_persist_tasks)
+
+
 @dataclass(frozen=True)
 class Provision:
     statute: StatuteRef

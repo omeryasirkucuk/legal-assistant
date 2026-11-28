@@ -49,6 +49,17 @@ carries the query variants and conditions together in its case-law text field. S
 retrieved official decisions are indexed in the local public corpus for later requests,
 including during upstream rate limits.
 
+Research results are cached for independently asked questions. A repeated question skips
+statute search, candidate screening, live recovery and case-law search: the stored result is
+replayed from local data — statute sources as law and article references re-read from the
+statute index, decision passages and other sources not in the database kept in the cache row.
+A row expires after 14 days (`CACHED_RESEARCH_TTL_DAYS`), is emptied by every statute corpus
+sync, and a row whose references no longer resolve is rebuilt by a fresh research run; the
+table is capped at 20,000 rows (`CACHED_RESEARCH_ROWS`). Follow-up, reformat and direct turns
+and protected mode are never cached, and understanding and writing always run, so a repeated
+question still pays one understand and one write call. The answer trace records
+`cache: hit | miss | stale`.
+
 Generation has a 90-second limit, or 120 seconds in deep research. Live decision retrieval
 has a shared budget of 14 seconds for petitions, explicit searches and deep research, or
 8 seconds for supplemental lookup. Candidate evaluation has a separate five-second budget.

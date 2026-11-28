@@ -27,6 +27,7 @@ class Evidence:
     case_numbers: frozenset[str] = frozenset()   # esas / karar / application numbers
     article_number: str | None = None
     fetched_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    court: Court | None = None   # decision court, kept so a cached citation is rebuilt identically
 
 
 def _tr_date(value: date | str | None) -> str:
@@ -66,6 +67,7 @@ class EvidenceLedger:
     def __init__(self) -> None:
         self._items: dict[str, Evidence] = {}
         self._by_source: dict[str, str] = {}
+        self._identity: dict[str, str] = {}   # evidence key -> the source-side id it was added under
 
     def __iter__(self):
         return iter(self._items.values())
@@ -83,7 +85,14 @@ class EvidenceLedger:
         evidence = Evidence(key=key, **fields)
         self._items[key] = evidence
         self._by_source[source_id] = key
+        self._identity[key] = source_id
         return evidence
+
+    def identity(self, evidence: Evidence) -> str | None:
+        """The source-side id this evidence was registered under (None for retained copies).
+
+        E-keys are per answer; this is the stable identity a cached research result refers to."""
+        return self._identity.get(evidence.key)
 
     def add_decision(self, *, source_id: str, chamber: str, case_no: str | None,
                      decision_no: str | None, decision_date: date | str | None, url: str,
@@ -93,6 +102,7 @@ class EvidenceLedger:
             citation=decision_citation(chamber, case_no, decision_no, decision_date, court),
             url=url, text=text,
             case_numbers=frozenset(n for n in (case_no, decision_no) if n),
+            court=court,
         )
 
     def add_decision_ref(self, ref: DecisionRef, text: str) -> Evidence:

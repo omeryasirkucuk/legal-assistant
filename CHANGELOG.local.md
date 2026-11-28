@@ -1,5 +1,12 @@
 # Local changelog
 
+## 0.14.0 · 2026-11-29
+
+- A DATABASE MIGRATION IS REQUIRED: the release script runs `alembic upgrade head` itself and creates the new `research_cache` table (revision `c4e7a2b9d1f5`). No other schema or corpus change is needed.
+- Verify after the release: `curl -fsS https://legal.folonto.com/api/health` answers `{"status":"ok"}` and `/api/ready` is 200. Check the table without spending model credits:
+  `sudo docker exec legal-folonto-db-1 psql -U legal -d legal -t -c "select pg_size_pretty(pg_total_relation_size('research_cache')), count(*), coalesce(sum(hits),0) from research_cache;"`
+- Verify behaviour by asking an independent question twice in separate chats: the second answer's trace (`messages.meta.answer.trace`) shows `"cache": "miss"` for the first and `"cache": "hit"` for the second, and its sources are the same authorities. The first answer after a statute corpus sync also shows `"cache": "miss"` (the sync empties the table). No OpenRouter credit is needed for the table check itself; the first live two-question check costs one understand + one research + two writes.
+
 ## 0.13.0 · 2026-11-29
 
 - Rebuild the API and web client. No database migration is required; the corpus tables and their indexes (HNSW on embeddings, GIN on full text) are unchanged.

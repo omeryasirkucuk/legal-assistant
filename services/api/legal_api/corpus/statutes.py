@@ -248,6 +248,8 @@ async def sync(numbers: list[str]) -> None:
                           flush=True)
                     await asyncio.sleep(blocked.retry_after + 1.0)
     finally:
+        # Statute texts may have changed: cached research results are built on them.
+        await conn.execute("DELETE FROM research_cache")
         await gateway.aclose()
         await conn.close()
 

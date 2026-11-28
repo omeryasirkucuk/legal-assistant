@@ -36,6 +36,10 @@ class Settings(BaseSettings):
     document_encryption_key: str = ""
     private_model_base_url: str = ""
     private_model_api_key: str = ""
+    # Research cache for independently asked questions (agent/research_cache.py). Zero in
+    # protected mode; rows also die with the TTL, the row cap and every statute sync.
+    cached_research_ttl_days: int = 14
+    cached_research_rows: int = 20_000
 
     @property
     def protected_data(self) -> bool:

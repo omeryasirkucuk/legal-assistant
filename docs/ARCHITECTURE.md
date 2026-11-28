@@ -28,7 +28,7 @@ code, comments and docs are English.
 | `corpus/` | Offline ingestion. `ingest.py` loads decisions from the public parquet dataset, `chunking.py` splits them into offset-preserving paragraph chunks, `embed.py` fills embeddings, `statutes.py` syncs core laws into the statute index. |
 | `retrieval/` | `hybrid.py`: decision search (full text + vector, fused with Reciprocal Rank Fusion). `statutes.py`: the same over statute articles (optionally within given laws), exact article lookup, and law-name resolution (number, abbreviation from `locales/tr/law_abbreviations.json`, or name). `references.py`: reads cross-references out of article text (vocabulary in `locales/tr/references.json`). Full-text matching uses the SQL function `any_terms()` (OR semantics), not `websearch_to_tsquery` (AND). |
 | `embeddings.py` | `intfloat/multilingual-e5-small` (384 dims) via sentence-transformers, on MPS/CUDA/CPU. |
-| `agent/` | The answer pipeline (below): `turn.py`, `route.py`, `pipeline.py`, `understand.py`, `research.py`, `write.py`; the earlier pipeline kept for comparison: `reformat.py`, `queries.py`, `candidates.py`, `screen.py`, `follow.py`, `decompose.py`, `case_law.py`, `compose.py`, `sources.py`, `atoms.py`, `answer.py`, `detail.py`. |
+| `agent/` | The answer pipeline (below): `turn.py`, `route.py`, `pipeline.py`, `understand.py`, `research.py`, `research_cache.py`, `write.py`; the earlier pipeline kept for comparison: `reformat.py`, `queries.py`, `candidates.py`, `screen.py`, `follow.py`, `decompose.py`, `case_law.py`, `compose.py`, `sources.py`, `atoms.py`, `answer.py`, `detail.py`. |
 | `decisions.py` | Client for a decision model (typed yes/no questions answered with probabilities, no text) via OpenRouter's Decisions API; `DECISION_API_KEY`, `DECISION_MODEL`. |
 | `grounding/` | `numbers.py`: numbers stated in text (digits and Turkish number words) for checking short answers. `evidence.py`: the evidence ledger. Each source gets a key (`E1`, `E2`, ...); citation strings are built from the source's structured fields, never by the model. `normalize.py`: Turkish casefolding and quote matching. |
 | `llm.py` | Provider client (Anthropic, or OpenAI-compatible such as OpenRouter or Open WebUI), role-based model choice (`main`, `draft`, `cheap`, `judge`), automatic prompt caching, token and cost accounting per pipeline step. |
@@ -96,6 +96,15 @@ Law names the planner writes are resolved locally (retrieval/statutes.py `law_nu
 an indexed law number anywhere in the text ("Law 6100", "6098 <numbered> ..."), a customary
 abbreviation (locales/tr/law_abbreviations.json) or the law's name; article labels accept
 "art. 65", "352/2" (paragraph) and "269/a" (lettered article).
+
+An independently asked question that was answered before skips the research layer
+(agent/research_cache.py): its result is cached in the `research_cache` table per
+(normalised question, power) — statute sources as (law number, label) references re-read
+from `statute_articles` at hit time, decision passages and sources not in the database
+embedded in the row. A row expires after its TTL, is emptied by every statute corpus sync,
+or is rebuilt by a fresh research run when one of its references no longer resolves (stale).
+Follow-ups, reformats, attached documents and protected mode are never cached; understand
+and write always run.
 
 Every stored answer keeps a `trace` in `messages.meta`: confirmed articles, followed
 references, how many candidates were left to review or unscreened, or the route taken.

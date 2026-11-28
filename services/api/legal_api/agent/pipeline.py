@@ -26,7 +26,8 @@ from legal_api import llm
 from legal_api.agent.answer import Event, step_event
 from legal_api.agent.atoms import Segment
 from legal_api.agent.power import POWERS, Power
-from legal_api.agent.research import Research, research
+from legal_api.agent.research import Research
+from legal_api.agent.research_cache import research
 from legal_api.agent.sources import Source, SourceFinder
 from legal_api.agent.statute_recovery import exact_source
 from legal_api.agent.understand import Understanding, understand
@@ -122,12 +123,14 @@ async def answer_events(question: str, history: list[dict] | None = None,
                         workspace: Context | None = None,
                         style_loader: Callable[[], Awaitable[StyleBook]] | None = None,
                         *, followup_context: str | None = None,
-                        prior_sources: list[Source] | None = None, today: date | None = None
+                        prior_sources: list[Source] | None = None, today: date | None = None,
+                        cacheable: bool = False
                         ) -> AsyncIterator[Event]:
     """`style`: the lawyer's style, used when the message asks for a petition; `power`: how
     much work the answer gets; `attachments`: the lawyer's documents for this message;
     `just_asked`: the previous turn asked the lawyer for facts (drafting/asking.py);
-    `agenda`: the deadlines the lawyer recorded, a source when the message is about them."""
+    `agenda`: the deadlines the lawyer recorded, a source when the message is about them;
+    `cacheable`: an independent new question, the only kind the research layer caches."""
     today = today or istanbul_date()
     attachments = attachments or []
     usage, ledger = usage or llm.Usage(), EvidenceLedger()
@@ -245,7 +248,9 @@ async def answer_events(question: str, history: list[dict] | None = None,
         else:
             task = asyncio.create_task(
                 research(db, finder, search_text or question,
-                         u, usage, progress, power))
+                         u, usage, progress, power,
+                         cacheable=cacheable and not (attachments or search_text
+                                                      or prior_sources)))
             getter = None
             try:
                 while not task.done() or not queue.empty():

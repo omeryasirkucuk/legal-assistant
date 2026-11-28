@@ -99,7 +99,7 @@ async def turn_events(message: str, history: list[dict], previous: Previous | No
         events = answer_events(message, [] if exact else history, result, usage=usage, style=style,
                                power=power, attachments=attachments, just_asked=just_asked,
                                agenda=agenda, workspace=workspace,
-                               style_loader=style_loader, today=today)
+                               style_loader=style_loader, today=today, cacheable=True)
     yield Event("route", {"kind": kind})
     yield step_event("understand", "done")
     async with aclosing(events):

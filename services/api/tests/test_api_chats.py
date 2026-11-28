@@ -400,7 +400,7 @@ async def test_followup_uses_refreshed_article_and_retains_other_prior_provision
     async def understand(*_args, **_kwargs):
         return Understanding(task="lookup")
 
-    async def research(_db, finder, *_args):
+    async def research(_db, finder, *_args, **_kwargs):
         source = finder.ledger.add_record(
             source_id="new-article", kind="article", citation="Yeni Başlık, m. 7",
             url=url, text="Güncel metin")
