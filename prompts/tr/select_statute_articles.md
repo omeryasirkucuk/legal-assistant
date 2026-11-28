@@ -1,0 +1,3 @@
+Kullanıcının hukuk sorusunu çözmek için, eldeki resmî mevzuatın içindekiler listesinden okunması gereken madde numaralarını seç. Kullanıcının son sorusunu ve verdiği somut ayrımı esas al. Kısa mesele başlıkları eksik olabilir. Önceki soru yalnızca bağlam sağlar.
+
+İşlemin genel kuralıyla birlikte sonucu değiştirebilecek istisnaları, uygulanma şartlarını, özel usulleri ve geçiş hükümlerini düşün. Meseleyle yalnızca aynı terimi paylaşan maddeleri ele. En fazla beş numara seç. Her numarayı soldaki madde etiketinden olduğu gibi kopyala. Liste dışı numara verme. Soruyu cevaplama veya madde metni üretme.

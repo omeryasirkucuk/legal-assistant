@@ -247,3 +247,61 @@ def test_golden_gate_requires_real_coverage_and_checks_expected_outcome():
     assert not _passed({**m, "cited": 0})
     assert _passed({**m, "expect": "abstain", "cited": 0})
     assert not _passed({**m, "expect": "unrecognized"})
+
+
+@pytest.mark.parametrize(("title", "number", "question", "heading", "label"), [
+    ("Çevresel Etki Değerlendirmesi Yönetmeliği", "39647",
+     "Projeye hiç başlanmadığında kararın akıbeti nedir?",
+     "Çevresel etki değerlendirmesi kararının geçerliliği", "14"),
+    ("Mesafeli Sözleşmeler Yönetmeliği", "20237",
+     "Dış kutuyu açtım ama iç mühür duruyor. Ürünü geri verebilir miyim?",
+     "Cayma hakkının istisnaları", "15"),
+])
+async def test_title_only_uses_official_contents_and_full_question(
+        monkeypatch, title, number, question, heading, label):
+    monkeypatch.setattr(statute_recovery, "get_settings",
+                        lambda: SimpleNamespace(protected_data=False))
+
+    async def suggest(template, purpose, field, content, timeout, usage):
+        assert template == "select_statute_articles" and field == "articles"
+        assert question == content["question"]
+        assert heading in content["contents"]
+        return [label, "9999"]
+
+    async def screen(ask, hits, usage, instructions):
+        return [Screened(hit, 0.82 if hit.label == label else 0.2) for hit in hits]
+
+    monkeypatch.setattr(statute_recovery, "_suggest", suggest)
+    monkeypatch.setattr(statute_recovery, "screen", screen)
+    generic = "\n".join(f"MADDE {i} – Konunun durumu ve uygulama biçimi." for i in range(1, 7))
+    official = Official({
+        statute_recovery._public_title(title): (
+            _reference(number, title, "KKY", 7),
+            f"{generic}\n{heading}\nMADDE {label} – Uygulamada gözetilecek özel hüküm."),
+    })
+    found, status = await statute_recovery.recover(
+        _finder(official), [(title, "")], [("Konunun durumu", "uygulama biçimi")],
+        question, llm.Usage())
+    assert status == "recovered"
+    assert [p.article.label for p in found] == [label]
+
+
+async def test_number_and_title_hints_match_publisher_and_keep_private_numbers_local(monkeypatch):
+    monkeypatch.setattr(statute_recovery, "get_settings",
+                        lambda: SimpleNamespace(protected_data=False))
+    monkeypatch.setattr(statute_recovery, "screen", _approved)
+    title = "Kişisel Verilerin Korunması Kanunu"
+    wrong = "Gıda Kanunu"
+    official = Official({
+        "6698": (_reference("6698", title), "MADDE 13 – Veri sorumlusuna başvuru yapılır."),
+        "4982": (_reference("4982", "Bilgi Edinme Hakkı Kanunu"), "MADDE 11 – Başvuru yapılır."),
+    })
+    found, _ = await statute_recovery.recover(
+        _finder(official), [(f"6698 sayılı {wrong}", "13")], [], "Başvuru", llm.Usage())
+    assert not found
+    found, status = await statute_recovery.recover(
+        _finder(official), [(f"6698 sayılı {title}", "13"),
+                            ("4982 sayılı Bilgi Edinme Hakkı Kanunu", "11")], [],
+        "Başvuru", llm.Usage(), blocked_numbers={"4982"})
+    assert [(p.statute.number, p.article.label) for p in found] == [("6698", "13")]
+    assert status == "recovered" and ("search", "4982") not in official.calls

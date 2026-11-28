@@ -28,11 +28,13 @@ the local index first and can retrieve an unindexed article from official consol
 For other answers the assistant checks whether local provisions support each material issue. It
 can look up missing articles and regulations through the Ministry of Justice's Bedesten service.
 When an issue has no article hint, the assistant can identify a candidate instrument by official
-title and evaluate the provisions in its published text. Retrieval scores help identify which
+title, use its official article headings to find relevant rules and exceptions, and evaluate the
+corresponding published provisions. Retrieval scores help identify which
 texts to read. Claim support is assessed against the cited passage. Outbound statute searches use public law identifiers or terms from a fixed legal vocabulary.
 The recovery step has a shared 20-second budget and keeps completed results. Protected mode
 uses the local index. Follow-up explanations use the earlier turn as context and ground legal
-claims in verified material. When facts or source coverage leave the result open, the answer
+claims in verified material. A follow-up can cite authority cited earlier in the conversation.
+A newly retrieved copy takes precedence when it identifies the same article or decision. When facts or source coverage leave the result open, the answer
 identifies the point that remains unresolved and explains any supported alternatives. An
 unsupported legal lookup returns an explicit source gap. Regulation citations show the official title and article and link to the official register.
 The writer uses relevant passages from long provisions, while the source viewer retains the complete article.

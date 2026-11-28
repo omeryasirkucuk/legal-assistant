@@ -121,7 +121,8 @@ async def answer_events(question: str, history: list[dict] | None = None,
                         agenda: Agenda | None = None,
                         workspace: Context | None = None,
                         style_loader: Callable[[], Awaitable[StyleBook]] | None = None,
-                        *, followup_context: str | None = None, today: date | None = None
+                        *, followup_context: str | None = None,
+                        prior_sources: list[Source] | None = None, today: date | None = None
                         ) -> AsyncIterator[Event]:
     """`style`: the lawyer's style, used when the message asks for a petition; `power`: how
     much work the answer gets; `attachments`: the lawyer's documents for this message;
@@ -292,6 +293,12 @@ async def answer_events(question: str, history: list[dict] | None = None,
                      + len(u.penalties) + (1 if u.court_costs else 0))
             found.trace["calculations"] = count
             yield step_event("calculate", "done", count=count)
+        if prior_sources:
+            refreshed = {_authority_identity(s) for s in found.sources}
+            retained = [replace(s, evidence=ledger.retain(s.evidence)) for s in prior_sources
+                        if _authority_identity(s) not in refreshed]
+            found.sources.extend(retained)
+            found.trace["prior_authorities_retained"] = len(retained)
         mark("research_s")
         for e in ledger:
             yield Event("evidence", {"key": e.key, "kind": e.kind, "citation": e.citation,
@@ -387,6 +394,14 @@ def _available_calculations(sources: list[Source]) -> Written | None:
     intro = calculation_terms()["fallback_intro"]
     body = "\n\n".join(f"{segment.text} [[{segment.keys[0]}]]" for segment in segments)
     return Written(segments, f"{intro}\n\n{body}", [])
+
+
+def _authority_identity(source: Source) -> tuple[str, str, str]:
+    evidence = source.evidence
+    # Multiple articles share the register URL. Their labels distinguish them, even
+    # when the title changed since the previous citation was saved.
+    label = evidence.citation.rsplit(", m. ", 1)[-1] if evidence.kind == "article" else ""
+    return evidence.kind, evidence.url, label
 
 
 def _new(have: list[Source], more: list[Source]) -> list[Source]:

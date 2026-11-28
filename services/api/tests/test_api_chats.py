@@ -364,3 +364,59 @@ async def test_no_authority_abstains_but_document_review_keeps_case_facts(monkey
         assert "incelenen kaynaklarda doğrulayamadım" in result.text
         assert result.trace["no_verified_authority"]
     assert result.written.flagged == []
+
+
+def test_followup_retains_cited_authorities_with_provenance():
+    from legal_api.agent.turn import EvidenceCopy, Previous, _cited_authorities
+
+    date = datetime(2026, 11, 27, tzinfo=UTC)
+    article = EvidenceCopy("E1", "article", "Yönetmelik, m. 9", "https://example.com/article",
+                           "Doğrulanmış hüküm.", date)
+    uncited = EvidenceCopy("E2", "decision", "İlgisiz karar", "https://example.com/decision",
+                           "Önceki cevapta atıf yapılmadı.", date)
+    calculation = EvidenceCopy("E3", "calculation", "Önceki hesap", "", "100 TL", date)
+    previous = Previous("İlk soru", {"segments": [{"keys": ["E1", "E3"]}]},
+                        "Önceki yanıtın kendi metni.", [article, uncited, calculation])
+
+    retained, = _cited_authorities(previous)
+
+    assert retained.evidence == article
+    assert retained.document == article.text
+    assert retained.source_status.endswith("2026-11-27")
+
+
+async def test_followup_uses_refreshed_article_and_retains_other_prior_provision(monkeypatch):
+    from legal_api.agent.research import Research
+    from legal_api.agent.sources import Source
+    from legal_api.agent.turn import EvidenceCopy
+    from legal_api.agent.understand import Understanding
+    from legal_api.agent.write import Written
+
+    url = "https://example.com/public-register"
+    earlier = datetime(2026, 1, 1, tzinfo=UTC)
+    old = EvidenceCopy("E1", "article", "Eski Başlık, m. 7", url, "Eski metin", earlier)
+    other = EvidenceCopy("E2", "article", "Eski Başlık, m. 8", url, "Diğer hüküm", earlier)
+
+    async def understand(*_args, **_kwargs):
+        return Understanding(task="lookup")
+
+    async def research(_db, finder, *_args):
+        source = finder.ledger.add_record(
+            source_id="new-article", kind="article", citation="Yeni Başlık, m. 7",
+            url=url, text="Güncel metin")
+        return Research([Source(source, source.text)])
+
+    async def write(_question, _understanding, sources, *_args, **_kwargs):
+        assert [source.document for source in sources] == ["Güncel metin", "Diğer hüküm"]
+        assert sources[1].evidence.fetched_at == earlier
+        assert sources[0].evidence.key != sources[1].evidence.key
+        yield Written([], "Karşılaştırma", [])
+
+    monkeypatch.setattr(pipeline, "understand", understand)
+    monkeypatch.setattr(pipeline, "research", research)
+    monkeypatch.setattr(pipeline, "write", write)
+    holder = {}
+    async for _ in pipeline.answer_events("İki hükmün farkı nedir?", result=holder,
+                                          prior_sources=[Source(e, e.text) for e in (old, other)]):
+        pass
+    assert holder["result"].trace["prior_authorities_retained"] == 1

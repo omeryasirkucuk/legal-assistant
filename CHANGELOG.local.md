@@ -1,5 +1,9 @@
 # Local changelog
 
+## 0.11.3 · 2026-11-28
+
+- Rebuild the API and web client to load the article selection prompt. The release uses the existing database schema. Verify open-ended questions against two different regulations and a comparative follow-up that cites the previous and current provisions.
+
 ## 0.11.2 · 2026-11-28
 
 - Rebuild the API and web client to load the new source discovery prompt. No database migration is required. Verify a descriptive legal question and a named regulation with no article number. Verify that an irrelevant provision of a correctly identified regulation is rejected. Also verify that a file can still be reviewed when no legislation is retrieved.

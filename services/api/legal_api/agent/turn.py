@@ -22,6 +22,8 @@ from legal_api.matters.agenda import Agenda
 from legal_api.retrieval.statutes import article_request
 from legal_api.workspace.session import Context
 
+MAX_PRIOR_AUTHORITIES = 8
+
 
 @dataclass(frozen=True)
 class EvidenceCopy:
@@ -85,6 +87,7 @@ async def turn_events(message: str, history: list[dict], previous: Previous | No
     elif kind == "followup" and previous:
         events = answer_events(message, history, result,
                                search_text=followup_request(previous.question, message),
+                               prior_sources=_cited_authorities(previous),
                                followup_context=(f"<previous_question>{escape(previous.question)}"
                                                  "</previous_question>\n"
                                                  f"<previous_answer>{escape(previous.short[:6000])}"
@@ -102,6 +105,15 @@ async def turn_events(message: str, history: list[dict], previous: Previous | No
     async with aclosing(events):
         async for event in events:
             yield event
+
+
+def _cited_authorities(previous: Previous) -> list[Source]:
+    cited = {key for segment in (previous.answer or {}).get("segments", [])
+             for key in segment.get("keys", [])}
+    return [Source(e, e.text, source_status=(
+        f"Previously cited official source fetched {e.fetched_at.date()}"))
+        for e in previous.evidence if e.key in cited and e.kind in {"article", "decision"}
+        and e.url][:MAX_PRIOR_AUTHORITIES]
 
 
 def followup_request(previous_question: str, message: str) -> str:

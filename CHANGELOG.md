@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.3 · 2026-11-28
+
+- Use the official instrument’s article headings and the full question to find rules and exceptions when no article number is supplied. Validate a numbered statute’s full title when given. Carry previously cited authority into comparisons and prefer a refreshed copy of the same article.
+
 ## 0.11.2 · 2026-11-28
 
 - Search for the official instrument governing an unresolved issue when its article was not identified. When a legal lookup yields no verified authority, state the gap without generating an unsupported rule. Screen matching official titles for relevance to the question.
