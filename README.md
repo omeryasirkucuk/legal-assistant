@@ -31,8 +31,8 @@ Outbound statute searches use public law identifiers or terms from a fixed legal
 The recovery step has a shared 16-second budget and keeps completed results. Protected mode
 uses the local index. Follow-up explanations use the earlier turn as context and ground legal
 claims in verified material. When facts or source coverage leave the result open, the answer
-identifies the point that remains unresolved and explains any supported alternatives. The writer
-uses relevant passages from long provisions, while the source viewer retains the complete article.
+identifies the point that remains unresolved and explains any supported alternatives. Regulation citations show the official title and article and link to the official register.
+The writer uses relevant passages from long provisions, while the source viewer retains the complete article.
 
 Statute and case-law research run concurrently. Petition drafts use one shared decision search and cite only decisions verified
 against their material facts and legal route. The screening passage includes the majority

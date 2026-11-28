@@ -1,5 +1,9 @@
 # Local changelog
 
+## 0.11.1 · 2026-11-28
+
+- Rebuild the API and web client. Verify a newly retrieved regulation opens at the official address and displays its title and article in the citation.
+
 ## 0.11.0 · 2026-11-28
 
 - Rebuild the API and web client and restart both to load the updated Turkish prompts. The release uses the existing database schema and local statute index.

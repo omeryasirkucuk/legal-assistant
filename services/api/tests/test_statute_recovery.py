@@ -71,9 +71,15 @@ async def test_recovery_matches_exact_unindexed_law_and_official_regulation(monk
         "Bilgi edinme ve işyerinde bildirim", llm.Usage())
     assert status == "recovered"
     assert [(p.statute.number, p.article.label) for p in found] == [("4982", "11"), ("201811296", "7")]
-    evidence = found[1].source(finder).evidence
-    assert evidence.kind == "article" and evidence.text.startswith("MADDE 7")
-    assert "MevzuatNo=201811296" in evidence.url
+    law, regulation = [p.source(finder).evidence for p in found]
+    assert law.citation.startswith("4982 sayılı")
+    assert regulation.kind == "article" and regulation.text.startswith("MADDE 7")
+    assert regulation.citation == "İşyerlerinde İş Sağlığı ve Güvenliği Yönetmeliği, m. 7"
+    assert "MevzuatNo=201811296" in regulation.url
+    short_registry = _reference("39647", "Çevresel Etki Değerlendirmesi Yönetmeliği", "KKY", 7)
+    item = statute_recovery.Provision(short_registry, found[1].article).source(finder).evidence
+    assert item.citation == "Çevresel Etki Değerlendirmesi Yönetmeliği, m. 7"
+    assert "MevzuatNo=39647" in item.url
 
 
 async def test_named_instrument_can_cover_another_issue_without_a_second_fetch(monkeypatch):

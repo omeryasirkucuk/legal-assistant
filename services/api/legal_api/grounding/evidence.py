@@ -52,8 +52,11 @@ def _lowercase_words() -> frozenset[str]:
 
 def article_citation(article: Article) -> str:
     statute = article.statute
-    key = "article" if statute.number and statute.number.isdigit() and len(statute.number) <= 5 \
-        else "article_no_number"
+    # The legislation registry gives regulations an internal ID. It belongs in the
+    # official URL, while only numbered laws and decree-laws carry it in their citations.
+    numbered = (statute.kind in {"KANUN", "KHK"} and statute.number.isdigit()
+                and len(statute.number) <= 5)
+    key = "article" if numbered else "article_no_number"
     title = tr_title(statute.title, _lowercase_words())
     return citation_template(key).format(number=statute.number, title=title,
                                          article=article.number)

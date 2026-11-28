@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.1 · 2026-11-28
+
+- Cite regulations by their official title and article. Keep the registry identifier in the official link. Use sourced values in hypothetical examples.
+
 ## 0.11.0 · 2026-11-28
 
 - Check statute coverage issue by issue and retrieve verified articles from official consolidated legislation when the local index leaves a gap. This includes legislation outside the core corpus and officially titled regulations.
