@@ -17,7 +17,10 @@ docker buildx version >/dev/null
 
 running_image() {
     local container
-    container=$("${compose[@]}" ps --status running -q "$1")
+    container=$(docker ps -q \
+        --filter label=com.docker.compose.project=legal-folonto \
+        --filter "label=com.docker.compose.service=$1" \
+        --filter label=com.docker.compose.oneoff=False)
     if [[ -n $container ]]; then
         docker inspect --format '{{.Image}}' "$container"
     fi
@@ -100,8 +103,8 @@ fi
 verify
 
 # A no-op rebuild should retain the existing, distinct rollback pair.
-previous_api=$(docker image ls --no-trunc --format '{{.ID}}' legal-folonto-api:release-previous)
-previous_web=$(docker image ls --no-trunc --format '{{.ID}}' legal-folonto-web:release-previous)
+previous_api=$(docker image inspect --format '{{.Id}}' legal-folonto-api:release-previous 2>/dev/null || true)
+previous_web=$(docker image inspect --format '{{.Id}}' legal-folonto-web:release-previous 2>/dev/null || true)
 if [[ -n $previous_api && -n $previous_web ]]; then
     live_api=$(running_image api)
     live_web=$(running_image web)

@@ -1,4 +1,5 @@
 {
+  "no_verified_authority": "Bu soruyu yanıtlamak için gereken hukuk kuralını incelenen kaynaklarda doğrulayamadım.",
   "unknown_marker": "{detail} anahtarlı bir kaynak yok.",
   "quote_not_found": "Alıntı kaynakta birebir bulunamadı ({detail}).",
   "bare_key": "Metinde kaynak anahtarı düz yazıyla geçiyor ({detail}); kaynağı yalnızca [[E1]] biçiminde işaretle ve cümlede mahkeme/daire adıyla an.",

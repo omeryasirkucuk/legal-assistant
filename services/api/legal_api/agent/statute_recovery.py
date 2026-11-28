@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from urllib.parse import parse_qs, urlsplit
+
+import anthropic
+import httpx
 
 from legal_api import llm
 from legal_api.agent.screen import ANSWERS, INSTRUCTIONS, NEEDED, screen
@@ -15,22 +19,32 @@ from legal_api.agent.windows import relevance, terms
 from legal_api.config import get_settings
 from legal_api.corpus.statutes import ParsedArticle, split_articles
 from legal_api.grounding.normalize import tr_fold
+from legal_api.prompts import prompt
 from legal_api.retrieval.statutes import StatuteHit
 from legal_api.sources.bedesten_statutes import parse_article_label
 from legal_api.sources.gateway import SourceError
 from legal_api.sources.types import Article, StatuteRef
 from legal_api.workspace.public import official_url, public_query
 
-RECOVERY_BUDGET_S = 16
+RECOVERY_BUDGET_S = 20
+NAMED_PRIORITY_S = 10
+DISCOVERY_PLAN_S = 6
 MAX_NAMED = 3
 MAX_TOPICS = 2
 MAX_TOPIC_ARTICLES = 3
 MAX_INSTRUMENT_ISSUES = 4
 NAMED_RELEVANCE = 0.60
+SCOPED_RELEVANCE = 0.72
 MAX_SOURCES = 6
 MAX_STATUTE_CHARS = 2_000_000
 LAW_NUMBER = re.compile(r"[1-9][0-9]{2,4}")
 _TITLE_ACCENTS = str.maketrans("âîû", "aiu")
+_PLAN_SCHEMA = {
+    "type": "object",
+    "properties": {"instruments": {"type": "array", "items": {"type": "string"}}},
+    "required": ["instruments"],
+    "additionalProperties": False,
+}
 DIRECT_RULE = INSTRUCTIONS + (
     " The candidate must actually state the legal rule for the named issue and regimen. "
     "A heading, definition alone, or reference that delegates the material rule is insufficient."
@@ -153,6 +167,8 @@ def _ranked(provisions: list[Provision], keys: set[str]) -> list[Provision]:
 
 async def _verified(ask: str, provisions: list[Provision], usage: llm.Usage,
                     instructions: str, threshold: float = ANSWERS) -> list[Provision]:
+    if not provisions:
+        return []
     verdicts = await screen(ask, [p.hit(i) for i, p in enumerate(provisions)], usage, instructions)
     return [provision for provision, verdict in zip(provisions, verdicts, strict=True)
             if verdict.p_answers is not None and verdict.p_answers >= threshold]
@@ -165,17 +181,14 @@ async def _named_for_question(finder: SourceFinder, law: str, labels: list[str],
     exact = [p for p in provisions if p.article.label in labels]
     # The exact official title or statute number and article label already match. Use
     # relevance here, and let the writer assess the applicability of the verified text.
-    accepted = await _verified(question, exact, usage, NEEDED, NAMED_RELEVANCE)
-    if not accepted:
-        return
-    verified.extend(accepted)
+    verified.extend(await _verified(question, exact, usage, NEEDED, NAMED_RELEVANCE))
 
     remaining = [p for p in provisions if p not in exact]
 
     async def check_issue(name: str, phrase: str) -> None:
         ranked = _ranked(remaining, terms(phrase) | terms(name))
         passages = await _verified(f"Material issue: {name} ({phrase})\n{question}",
-                                   ranked, usage, DIRECT_RULE)
+                                   ranked, usage, DIRECT_RULE, SCOPED_RELEVANCE)
         additional.extend(passages[:1])
 
     # The body of this instrument is already available. Look for different rules that fill
@@ -184,28 +197,83 @@ async def _named_for_question(finder: SourceFinder, law: str, labels: list[str],
                            for name, phrase in issues[:MAX_INSTRUMENT_ISSUES]))
 
 
+async def _plan_titles(issues: list[tuple[str, str]], known: list[str],
+                       usage: llm.Usage) -> list[str]:
+    try:
+        async with asyncio.timeout(DISCOVERY_PLAN_S):
+            response = await llm.create(
+                "cheap", usage, "statute_discovery", max_tokens=700,
+                system=prompt("discover_statutes"),
+                messages=[{"role": "user", "content": json.dumps(
+                    {"issues": issues, "already_planned": known}, ensure_ascii=False)}],
+                output_config={"effort": "low",
+                               "format": {"type": "json_schema", "schema": _PLAN_SCHEMA}},
+            )
+        text = next((block.text for block in response.content if block.type == "text"), "{}")
+        data = json.loads(text)
+        titles = data.get("instruments", []) if isinstance(data, dict) else []
+        if not isinstance(titles, list):
+            return []
+        return [name.strip() for name in titles if isinstance(name, str)]
+    except (TimeoutError, ValueError, anthropic.APIError, httpx.HTTPError):
+        return []
+
+
+async def _find_planned_titles(finder: SourceFinder, issues: list[tuple[str, str]], known: list[str],
+                               limit: int, blocked_numbers: set[str], question: str,
+                               usage: llm.Usage, additional: list[Provision]) -> None:
+    extra = await _plan_titles(issues, known, usage)
+    unique = {tr_fold(law) for law in known}
+    names = []
+    for law in extra:
+        canonical = tr_fold(law)
+        if canonical not in unique and law not in blocked_numbers and (
+                LAW_NUMBER.fullmatch(law) or _public_title(law)):
+            unique.add(canonical)
+            names.append(law)
+    await asyncio.gather(*(_named_for_question(
+        finder, law, [], issues, question, usage, [], additional)
+        for law in names[:limit]))
+
+
 async def recover(finder: SourceFinder, hints: list[tuple[str, str]],
-                  issues: list[tuple[str, str]], question: str, usage: llm.Usage
+                  issues: list[tuple[str, str]], question: str, usage: llm.Usage, *,
+                  blocked_numbers: set[str] | None = None, known_laws: list[str] | None = None
                   ) -> tuple[list[Provision], str]:
     if get_settings().protected_data:
         return [], "disabled"
     grouped: dict[str, list[str]] = {}
     for law, article in hints:
         label = parse_article_label(article)
-        if label is not None and (LAW_NUMBER.fullmatch(law) or _public_title(law)):
-            grouped.setdefault(law, []).append(label[2])
+        if (label is not None or issues) and (LAW_NUMBER.fullmatch(law) or _public_title(law)):
+            labels = grouped.setdefault(law, [])
+            if label is not None:
+                labels.append(label[2])
     named = list(grouped.items())[:MAX_NAMED]
     topics = [(name, phrase) for name, phrase in issues
               if _public_title(phrase)][:MAX_TOPICS]
-    if not (named or topics):
-        return [], "not_needed" if not issues else "no_safe_terms"
+    if not (named or issues):
+        return [], "not_needed"
     primary = [[] for _ in named]
     supplemental = [[] for _ in named]
     named_jobs = [asyncio.create_task(_named_for_question(
         finder, law, labels, issues, question, usage, exact, additional))
         for (law, labels), exact, additional in zip(named, primary, supplemental, strict=True)]
-    topic_jobs = [asyncio.create_task(_topic(
-        finder, phrase, f"{name}: {phrase}\n{question}", usage)) for name, phrase in topics]
+    planned = []
+    if issues and len(named) < MAX_NAMED:
+        known = list(dict.fromkeys([*(known_laws or []), *(law for law, _ in named)]))
+        named_jobs.append(asyncio.create_task(_find_planned_titles(
+            finder, issues, known, MAX_NAMED - len(named), blocked_numbers or set(),
+            question, usage, planned)))
+
+    async def topic_after_named(name: str, phrase: str) -> list[Provision]:
+        if named_jobs:
+            # Bedesten serves both lookups on one rate-limited host. Reserve the first
+            # requests for identified instruments before filling remaining broad gaps.
+            await asyncio.wait(named_jobs, timeout=NAMED_PRIORITY_S)
+        return await _topic(finder, phrase, f"{name}: {phrase}\n{question}", usage)
+
+    topic_jobs = [asyncio.create_task(topic_after_named(name, phrase)) for name, phrase in topics]
     jobs = [*named_jobs, *topic_jobs]
     pending = set(jobs)
     try:
@@ -219,7 +287,7 @@ async def recover(finder: SourceFinder, hints: list[tuple[str, str]],
             job.result()  # Propagate a programming error rather than treating it as a gap.
     topical = [job.result() for job in topic_jobs if not job.cancelled()]
     provisions = {}
-    for group in [*primary, *supplemental, *topical]:
+    for group in [*primary, *supplemental, planned, *topical]:
         for provision in group:
             key = (provision.statute.statute_id, provision.article.label)
             provisions.setdefault(key, provision)

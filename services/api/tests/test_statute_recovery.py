@@ -1,6 +1,8 @@
 import asyncio
 from types import SimpleNamespace
 
+import pytest
+
 from legal_api import llm
 from legal_api.agent import research, statute_recovery
 from legal_api.agent.screen import Screened
@@ -12,6 +14,14 @@ from legal_api.evaluation.golden import _passed
 from legal_api.grounding.evidence import EvidenceLedger
 from legal_api.sources.gateway import SourceError
 from legal_api.sources.types import StatuteRef
+
+
+@pytest.fixture(autouse=True)
+def disable_discovery_model(monkeypatch):
+    async def none(*_args):
+        return []
+
+    monkeypatch.setattr(statute_recovery, "_plan_titles", none)
 
 
 def _reference(number, title, kind="KANUN", statute_type=1):
@@ -87,7 +97,7 @@ async def test_named_instrument_can_cover_another_issue_without_a_second_fetch(m
                         lambda: SimpleNamespace(protected_data=False))
 
     async def screen(question, hits, usage, instructions):
-        return [Screened(hit, 0.96 if "Material issue" in question else 0.76) for hit in hits]
+        return [Screened(hit, 0.78 if "Material issue" in question else 0.76) for hit in hits]
 
     monkeypatch.setattr(statute_recovery, "screen", screen)
     official = Official({
@@ -133,6 +143,32 @@ async def test_protected_mode_avoids_all_external_recovery(monkeypatch):
     assert await statute_recovery.recover(
         finder, [("4982", "11")], [], "Bilgi edinme", llm.Usage()) == ([], "disabled")
     assert official.calls == []
+
+
+async def test_gap_planner_adds_a_verified_title_without_an_article_hint(monkeypatch):
+    monkeypatch.setattr(statute_recovery, "get_settings",
+                        lambda: SimpleNamespace(protected_data=False))
+    title = "Çevresel Etki Değerlendirmesi Yönetmeliği"
+
+    async def plan(issues, known, usage):
+        assert issues == [("İzin sonucu", "iznin geri alınması")]
+        return ["4982", title]  # The number belongs to the private case, so it is blocked.
+
+    async def screen(question, hits, usage, instructions):
+        return [Screened(hit, 0.97) for hit in hits]
+
+    monkeypatch.setattr(statute_recovery, "_plan_titles", plan)
+    monkeypatch.setattr(statute_recovery, "screen", screen)
+    official = Official({
+        "çevresel etki değerlendirmesi yönetmeliği":
+            (_reference("39647", title, "KKY", 7),
+             "Yetkili kurum\nMADDE 14 – İzin maddede belirtilen koşullarda geri alınır."),
+    })
+    found, status = await statute_recovery.recover(
+        _finder(official), [], [("İzin sonucu", "iznin geri alınması")],
+        "Belirtilen izin hangi durumda geri alınır?", llm.Usage(), blocked_numbers={"4982"})
+    assert [p.article.label for p in found] == ["14"] and status == "recovered"
+    assert ("search", "4982") not in official.calls
 
 
 async def test_upstream_failure_and_timeout_preserve_completed_provisions(monkeypatch):

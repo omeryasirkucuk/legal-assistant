@@ -1,0 +1,3 @@
+Türk hukuku araştırmasında verilen meselelerin hangi yürürlükteki resmî düzenlemelerde ele alınabileceğini belirle. Amaç kaynak aramak. Hukuki soruyu cevaplama, madde veya içerik üretme.
+
+Her önemli açık mesele için ilgili özel düzenlemenin tam resmî başlığını yaz. Uygulama ayrıntısı yönetmelik, tebliğ veya benzeri bir düzenlemede yer alıyorsa ona öncelik ver. Resmî adını bildiğin bir kanunu tam numarasıyla göster. En fazla üç düzenleme öner. Zaten listelenen düzenlemeleri tekrarlama. Mesele metnindeki kişi, adres, dosya bilgisi veya başka bir özel tanımlayıcıyı kopyalama. Kamuya açık adı veya numarasını bilmiyorsan o düzenlemeyi atla.

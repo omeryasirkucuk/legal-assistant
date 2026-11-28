@@ -309,6 +309,12 @@ async def answer_events(question: str, history: list[dict] | None = None,
             written = _available_calculations(found.sources)
         elif case_search and not any(s.case_match for s in found.sources):
             written = Written([], "", [])
+        elif not found.sources and not attachments and u.task in {
+                "lookup", "consultation", "search"}:
+            unavailable = message("grounding", "no_verified_authority")
+            written = Written([Segment(unavailable)], unavailable, [])
+            found.trace["no_verified_authority"] = True
+            yield Event("delta", {"text": unavailable})
         else:
             try:
                 events = write(question, u, found.sources, usage, instruction,

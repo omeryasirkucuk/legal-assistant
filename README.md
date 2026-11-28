@@ -27,11 +27,13 @@ An explicit request for an article's text, such as `6098 sayılı Kanun madde 34
 the local index first and can retrieve an unindexed article from official consolidated legislation.
 For other answers the assistant checks whether local provisions support each material issue. It
 can look up missing articles and regulations through the Ministry of Justice's Bedesten service.
-Outbound statute searches use public law identifiers or terms from a fixed legal vocabulary.
-The recovery step has a shared 16-second budget and keeps completed results. Protected mode
+When an issue has no article hint, the assistant can identify a candidate instrument by official
+title and evaluate the provisions in its published text. Outbound statute searches use public law identifiers or terms from a fixed legal vocabulary.
+The recovery step has a shared 20-second budget and keeps completed results. Protected mode
 uses the local index. Follow-up explanations use the earlier turn as context and ground legal
 claims in verified material. When facts or source coverage leave the result open, the answer
-identifies the point that remains unresolved and explains any supported alternatives. Regulation citations show the official title and article and link to the official register.
+identifies the point that remains unresolved and explains any supported alternatives. An
+unsupported legal lookup returns an explicit source gap. Regulation citations show the official title and article and link to the official register.
 The writer uses relevant passages from long provisions, while the source viewer retains the complete article.
 
 Statute and case-law research run concurrently. Petition drafts use one shared decision search and cite only decisions verified

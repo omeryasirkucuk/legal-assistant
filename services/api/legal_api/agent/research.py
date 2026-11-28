@@ -224,7 +224,9 @@ async def _statute_sources(db: asyncpg.Pool, finder: SourceFinder, question: str
 
     public_hints = [hint for hint in found.missing_hints if hint[0] not in u.nonpublic_numbers]
     async with asyncio.TaskGroup() as group:
-        recovery = group.create_task(recover(finder, public_hints, gaps, ask, usage))
+        recovery = group.create_task(recover(
+            finder, public_hints, gaps, ask, usage, blocked_numbers=u.nonpublic_numbers,
+            known_laws=[law for law, _ in u.statute_hints]))
         links = group.create_task(adjacent())
 
     public, discovery_status = recovery.result()

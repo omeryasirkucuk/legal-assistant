@@ -327,3 +327,40 @@ async def test_explicit_article_text_is_served_with_its_source(monkeypatch):
         messages = (await c.get(f"/chats/{chat_id}/messages")).json()
         assert "Yerel dizinden alınan örnek madde metni." in messages[-1]["content"]
         assert messages[-1]["evidence"][0]["url"] == "https://example.com/article"
+
+
+@pytest.mark.parametrize("document", [None, "attachment", "inline"])
+async def test_no_authority_abstains_but_document_review_keeps_case_facts(monkeypatch, document):
+    from legal_api.agent.research import Research
+    from legal_api.agent.understand import Understanding
+    from legal_api.agent.write import Written
+    from legal_api.files.context import Attachment
+
+    async def understand(*_args, **_kwargs):
+        return Understanding(task="review" if document else "lookup")
+
+    async def research(*_args, **_kwargs):
+        return Research()
+
+    async def write(question, *_args, **kwargs):
+        assert document and "Teslim tutanağı" in str([question, kwargs["context"]])
+        yield Written([], "Belgenin başlığı Teslim tutanağı.", [])
+
+    monkeypatch.setattr(pipeline, "understand", understand)
+    monkeypatch.setattr(pipeline, "research", research)
+    monkeypatch.setattr(pipeline, "write", write)
+    attachments = [Attachment("tutanak.txt", "text/plain", "Teslim tutanağı")] \
+        if document == "attachment" else []
+    question = "Bu ne anlama geliyor?"
+    if document == "inline":
+        question += " Belge metni: Teslim tutanağı"
+    holder = {}
+    async for _ in pipeline.answer_events(question, result=holder, attachments=attachments):
+        pass
+    result = holder["result"]
+    if document:
+        assert "Teslim tutanağı" in result.text
+    else:
+        assert "incelenen kaynaklarda doğrulayamadım" in result.text
+        assert result.trace["no_verified_authority"]
+    assert result.written.flagged == []
