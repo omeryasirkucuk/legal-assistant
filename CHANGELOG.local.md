@@ -2,7 +2,7 @@
 
 ## 0.11.2 · 2026-11-28
 
-- Rebuild the API and web client to load the new source discovery prompt. No database migration is required. Verify a descriptive legal question and a named regulation with no article number. Also verify that a file can still be reviewed when no legislation is retrieved.
+- Rebuild the API and web client to load the new source discovery prompt. No database migration is required. Verify a descriptive legal question and a named regulation with no article number. Verify that an irrelevant provision of a correctly identified regulation is rejected. Also verify that a file can still be reviewed when no legislation is retrieved.
 - The release script identifies the active service images for rollback even when Compose has a one-off task running.
 
 ## 0.11.1 · 2026-11-28

@@ -113,6 +113,25 @@ async def test_named_instrument_can_cover_another_issue_without_a_second_fetch(m
     assert official.calls.count(("read", "4982")) == 1
 
 
+async def test_official_title_match_does_not_admit_an_unrelated_article(monkeypatch):
+    monkeypatch.setattr(statute_recovery, "get_settings",
+                        lambda: SimpleNamespace(protected_data=False))
+
+    async def screen(question, hits, usage, instructions):
+        return [Screened(hit, 0.21) for hit in hits]
+
+    monkeypatch.setattr(statute_recovery, "screen", screen)
+    title = "Çevresel Etki Değerlendirmesi Yönetmeliği"
+    official = Official({
+        "çevresel etki değerlendirmesi yönetmeliği": (
+            _reference("39647", title, "KKY", 7), "MADDE 1 – Yönetmeliğin amacı belirtilir."),
+    })
+    found, status = await statute_recovery.recover(
+        _finder(official), [(title, "1")], [], "Yatırıma başlama süresi", llm.Usage())
+    assert found == [] and status == "no_verified_provisions"
+    assert ("read", "39647") in official.calls
+
+
 async def test_topic_only_sends_public_terms_and_requires_positive_support(monkeypatch):
     monkeypatch.setattr(statute_recovery, "get_settings",
                         lambda: SimpleNamespace(protected_data=False))

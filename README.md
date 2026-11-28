@@ -28,7 +28,8 @@ the local index first and can retrieve an unindexed article from official consol
 For other answers the assistant checks whether local provisions support each material issue. It
 can look up missing articles and regulations through the Ministry of Justice's Bedesten service.
 When an issue has no article hint, the assistant can identify a candidate instrument by official
-title and evaluate the provisions in its published text. Outbound statute searches use public law identifiers or terms from a fixed legal vocabulary.
+title and evaluate the provisions in its published text. Retrieval scores help identify which
+texts to read. Claim support is assessed against the cited passage. Outbound statute searches use public law identifiers or terms from a fixed legal vocabulary.
 The recovery step has a shared 20-second budget and keeps completed results. Protected mode
 uses the local index. Follow-up explanations use the earlier turn as context and ground legal
 claims in verified material. When facts or source coverage leave the result open, the answer

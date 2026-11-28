@@ -2,7 +2,7 @@
 
 ## 0.11.2 · 2026-11-28
 
-- Search for the official instrument governing an unresolved issue when its article was not identified. When a legal lookup yields no verified authority, state the gap without generating an unsupported rule.
+- Search for the official instrument governing an unresolved issue when its article was not identified. When a legal lookup yields no verified authority, state the gap without generating an unsupported rule. Screen matching official titles for relevance to the question.
 
 ## 0.11.1 · 2026-11-28
 
