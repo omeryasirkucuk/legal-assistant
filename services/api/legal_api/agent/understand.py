@@ -11,6 +11,7 @@ default", which leads to the right article even if the lawyer never wrote that p
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -22,6 +23,7 @@ from legal_api.drafting.cases import case_kinds
 from legal_api.drafting.export import FORMATS
 from legal_api.drafting.sample_profile import AREAS
 from legal_api.drafting.types import petition_types
+from legal_api.grounding.normalize import tr_fold
 from legal_api.prompts import prompt
 
 TASKS = ("lookup", "consultation", "drafting", "search", "review", "workspace", "out_of_scope")
@@ -30,6 +32,8 @@ MAX_ISSUES = 8
 MAX_HINTS = 10
 MAX_DEADLINES = 4
 MAX_PENALTIES = 6
+_PUBLIC_NUMBER = re.compile(r"\b([1-9][0-9]{2,4})\s+sayılı\s+[^.!?;]{0,120}?(?:kanun|kararname)\b")
+_SCALAR_NUMBER = re.compile(r"(?<!\d)[1-9][0-9]{2,4}(?!\d)")
 PETITION_TYPES = (*petition_types(), "other")
 CASE_KINDS = (*case_kinds(), "other")
 
@@ -122,6 +126,7 @@ class Understanding:
     characterisation: str = ""
     issues: list[tuple[str, str]] = field(default_factory=list)      # (name, search phrase)
     statute_hints: list[tuple[str, str]] = field(default_factory=list)  # (law, article)
+    nonpublic_numbers: set[str] = field(default_factory=set)
     case_law_query: str = ""
     case_law_alternative: str = ""
     case_law_requirements: list[str] = field(default_factory=list)
@@ -193,6 +198,11 @@ async def understand(message: str, history: list[dict], usage: llm.Usage,
     if data["task"] == "out_of_scope":
         return Understanding(task="out_of_scope")
     query, alternate, requirements = _case_plan(data["case_law_query"])
+    user_material = tr_fold(" ".join([message, *(t["content"] for t in history
+                                                 if t["role"] == "user")]))
+    # A model can repeat a case identifier as a law number. Only client-supplied
+    # numbers explicitly introduced as public instruments can go to live search.
+    nonpublic = set(_SCALAR_NUMBER.findall(user_material)) - set(_PUBLIC_NUMBER.findall(user_material))
     return Understanding(
         task=data["task"] if data["task"] in TASKS else "lookup",
         characterisation=data["characterisation"].strip(),
@@ -200,6 +210,7 @@ async def understand(message: str, history: list[dict], usage: llm.Usage,
                 for i in data["issues"] if i["search_phrase"].strip()][:MAX_ISSUES],
         statute_hints=[(h["law"].strip(), h["article"].strip())
                        for h in data["statute_hints"]][:MAX_HINTS],
+        nonpublic_numbers=nonpublic,
         case_law_query=query,
         case_law_alternative=alternate,
         case_law_requirements=requirements,

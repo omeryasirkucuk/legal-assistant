@@ -20,6 +20,7 @@ from legal_api.agent.follow import follow_references
 from legal_api.agent.power import POWERS, Power
 from legal_api.agent.screen import ANSWERS, NEEDED, screen
 from legal_api.agent.sources import Source, SourceFinder
+from legal_api.agent.statute_recovery import DIRECT_RULE, recover
 from legal_api.agent.understand import Understanding
 from legal_api.retrieval.hybrid import fuse
 from legal_api.retrieval.statutes import (
@@ -45,6 +46,7 @@ SEARCH_DECISIONS = 5    # decision passages kept when the lawyer asked for decis
 SEARCH_LIVE = 6         # decisions read from live search then
 NEARBY_BUDGET_S = 3
 REFERENCE_BUDGET_S = 5
+ISSUE_CHECK_ARTICLES = 2
 
 
 @dataclass
@@ -63,6 +65,7 @@ class Candidates:
     hits: list[StatuteHit]
     hinted: set[int]                 # articles the understanding step named
     per_issue: list[list[int]]       # each issue's best results, best first
+    missing_hints: list[tuple[str, str]] = field(default_factory=list)
 
 
 async def candidates(db: asyncpg.Pool, question: str, u: Understanding) -> Candidates:
@@ -82,7 +85,9 @@ async def candidates(db: asyncpg.Pool, question: str, u: Understanding) -> Candi
     for h in hints.values():
         if h.id not in ranked_ids:
             ranked.append(h)
-    return Candidates(ranked, set(hints), per_issue)
+    return Candidates(ranked, set(hints), per_issue,
+                      [hint for hint, hit in zip(u.statute_hints, hinted, strict=True)
+                       if hit is None])
 
 
 def select(scored: list[tuple[StatuteHit, float | None]], found: Candidates,
@@ -162,6 +167,28 @@ async def nearby(db: asyncpg.Pool, ask: str, kept: list[StatuteHit], judged: set
     return [s.hit for s in good[:MAX_NEIGHBOURS]]
 
 
+async def _issue_coverage(found: Candidates, kept: list[StatuteHit],
+                          ask: str, u: Understanding, usage: llm.Usage
+                          ) -> tuple[list[tuple[str, str]], list[StatuteHit]]:
+    """Check candidate text against each material issue, separately from overall relevance."""
+    by_id = {h.id: h for h in found.hits}
+    kept_ids = {h.id for h in kept}
+
+    async def assess(issue: tuple[str, str], ranked: list[int]) -> StatuteHit | None:
+        prioritised = sorted(ranked[:ISSUE_TOP], key=lambda i: i not in kept_ids)
+        hits = [by_id[i] for i in prioritised[:ISSUE_CHECK_ARTICLES]]
+        name, phrase = issue
+        verdicts = await screen(f"Material issue: {name} ({phrase})\n{ask}",
+                                hits, usage, DIRECT_RULE)
+        return next((verdict.hit for verdict in verdicts if verdict.answers), None)
+
+    checked = await asyncio.gather(*(assess(issue, ranked)
+                                     for issue, ranked in zip(u.issues, found.per_issue,
+                                                              strict=True)))
+    gaps = [issue for issue, hit in zip(u.issues, checked, strict=True) if hit is None]
+    return gaps, [hit for hit in checked if hit is not None]
+
+
 async def _statute_sources(db: asyncpg.Pool, finder: SourceFinder, question: str,
                            ask: str, u: Understanding, usage: llm.Usage, progress,
                            power: Power) -> Research:
@@ -173,27 +200,49 @@ async def _statute_sources(db: asyncpg.Pool, finder: SourceFinder, question: str
     screened = await screen(ask, hits, usage, NEEDED)
     answering, kept = select([(s.hit, s.p_answers) for s in screened], found,
                              power.max_articles)
-    if answering:
-        try:
-            async with asyncio.timeout(NEARBY_BUDGET_S):
-                kept += await nearby(db, ask, kept, {h.id for h in hits}, usage)
-        except TimeoutError:
-            pass
-    kept += await siblings(db, kept)
+    gaps, issue_hits = await _issue_coverage(found, kept, ask, u, usage)
+    kept_by_id = {hit.id: hit for hit in [*issue_hits, *kept]}
+    kept = list(kept_by_id.values())[:power.max_articles]
     progress("screen", "done", count=len(kept))
     progress("references", "active")
-    followed = []
-    try:
-        async with asyncio.timeout(REFERENCE_BUDGET_S):
-            followed = await follow_references(db, ask, answering, usage)
-    except TimeoutError:
-        pass
-    progress("references", "done", count=len(followed))
+
+    async def adjacent() -> tuple[list[StatuteHit], list]:
+        nearby_hits = []
+        if answering:
+            try:
+                async with asyncio.timeout(NEARBY_BUDGET_S):
+                    nearby_hits = await nearby(db, ask, kept, {h.id for h in hits}, usage)
+            except TimeoutError:
+                pass
+        nearby_hits += await siblings(db, [*kept, *nearby_hits])
+        try:
+            async with asyncio.timeout(REFERENCE_BUDGET_S):
+                followed = await follow_references(db, ask, answering, usage)
+        except TimeoutError:
+            followed = []
+        return nearby_hits, followed
+
+    public_hints = [hint for hint in found.missing_hints if hint[0] not in u.nonpublic_numbers]
+    async with asyncio.TaskGroup() as group:
+        recovery = group.create_task(recover(finder, public_hints, gaps, ask, usage))
+        links = group.create_task(adjacent())
+
+    public, discovery_status = recovery.result()
+    nearby_hits, followed = links.result()
+    kept += nearby_hits
+    progress("references", "done", count=len(followed) + len(public))
     sources = [finder.article_source(h) for h in kept]
+    existing = {(h.statute_id, h.label) for h in kept} | {
+        (f.hit.statute_id, f.hit.label) for f in followed}
+    sources += [p.source(finder) for p in public
+                if (p.statute.statute_id, p.article.label) not in existing]
     sources += [finder.article_source(
         f.hit, (finder.article_source(f.by).evidence.citation, f.sentence.strip())) for f in followed]
     return Research(sources, {
-        "candidates": len(hits), "answering": [f"{h.law_number}/{h.label}" for h in answering],
+        "candidates": len(hits), "local_coverage_gaps": [name for name, _ in gaps],
+        "official_statute_recovery": discovery_status,
+        "live_statutes": [f"{p.statute.number}/{p.article.label}" for p in public],
+        "answering": [f"{h.law_number}/{h.label}" for h in answering],
         "kept": [f"{h.law_number}/{h.label}" for h in kept],
         "referenced": [f"{f.hit.law_number}/{f.hit.label}" for f in followed]})
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0 · 2026-11-28
+
+- Check statute coverage issue by issue and retrieve verified articles from official consolidated legislation when the local index leaves a gap. This includes legislation outside the core corpus and officially titled regulations.
+- Improve grounded explanations, alternative interpretations and follow-ups. Retain relevant passages from long sources and acknowledge gaps in law, effective dates or case facts.
+- Use chat routing and stored model configuration in the golden evaluation. Require visible evidence and coverage for an answer to pass.
+
 ## 0.10.0 · 2026-11-27
 
 - Add chat problem reporting for all signed-in users and individual report review in the admin panel.

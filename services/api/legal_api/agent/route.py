@@ -33,7 +33,9 @@ CRITERIA = {
                 "answer does not already contain.",
     "followup": "Asks something the previous answer did not cover, about the same matter: "
                 "what to do next, the steps or stages, the procedure, a further case, "
-                "condition, exception or consequence, or a document to draft.",
+                "condition, exception or consequence, or a document to draft. A request "
+                "for the justification, an example testing the result, an alternative "
+                "interpretation, or verification is a follow-up when that content is missing.",
 }
 
 

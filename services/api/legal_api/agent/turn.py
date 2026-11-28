@@ -84,7 +84,11 @@ async def turn_events(message: str, history: list[dict], previous: Previous | No
                                style_loader=style_loader, today=today)
     elif kind == "followup" and previous:
         events = answer_events(message, history, result,
-                               search_text=followup_request(previous.question, message), usage=usage,
+                               search_text=followup_request(previous.question, message),
+                               followup_context=(f"<previous_question>{escape(previous.question)}"
+                                                 "</previous_question>\n"
+                                                 f"<previous_answer>{escape(previous.short[:6000])}"
+                                                 "</previous_answer>"), usage=usage,
                                style=style, power=power, attachments=attachments,
                                just_asked=just_asked, agenda=agenda, workspace=workspace,
                                style_loader=style_loader, today=today)

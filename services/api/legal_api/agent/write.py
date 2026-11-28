@@ -14,9 +14,10 @@ import asyncio
 import re
 from collections.abc import AsyncIterator
 from contextlib import aclosing
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from functools import cache
+from xml.sax.saxutils import escape
 
 import anthropic
 import httpx
@@ -26,6 +27,7 @@ from legal_api.agent.atoms import CitationStream, Segment, openai_segments_from,
 from legal_api.agent.power import POWERS, Power
 from legal_api.agent.sources import Source
 from legal_api.agent.understand import Understanding
+from legal_api.agent.windows import window
 from legal_api.clock import date_context, istanbul_date
 from legal_api.grounding.numbers import digits_for_quantities, numbers_in, unsupported_numbers
 from legal_api.locale import reference_terms
@@ -63,23 +65,26 @@ def _documents(sources: list[Source]) -> list[dict]:
     writer can tell a decision that applied an earlier law."""
     return [{"type": "document",
              "source": {"type": "text", "media_type": "text/plain",
-                        "data": s.document[:MAX_DOCUMENT_CHARS]},
-             "title": f"{s.evidence.key} | {s.evidence.citation}",
+                        "data": s.document},
+             "title": " | ".join(filter(None, (
+                 s.evidence.key, s.evidence.citation, s.source_status))),
              "citations": {"enabled": True}} for s in sources]
 
 
 def _request(message: str, u: Understanding, instruction: str | None,
-             previous: str | None) -> str:
+             previous: str | None, followup_context: str | None = None) -> str:
     parts = [f"<task>{u.task}</task>", f"<shape>{u.shape}</shape>",
-             f"<message>{message}</message>"]
+             f"<message>{escape(message)}</message>"]
     if u.questions:
         parts.append("<questions>" + " | ".join(u.questions) + "</questions>")
     if u.characterisation:
         parts.append(f"<characterisation>{u.characterisation}</characterisation>")
     if u.missing_facts:
         parts.append("<missing_facts>" + " | ".join(u.missing_facts) + "</missing_facts>")
+    if followup_context:
+        parts.append(f"<followup_context>{followup_context}</followup_context>")
     if previous:
-        parts.append(f"<previous_answer>{previous}</previous_answer>")
+        parts.append(f"<previous_answer>{escape(previous)}</previous_answer>")
     if instruction:
         parts.append(f"<instruction>{instruction}</instruction>")
     return "\n".join(parts)
@@ -87,7 +92,7 @@ def _request(message: str, u: Understanding, instruction: str | None,
 
 def _segments(final, sources: list[Source], role: llm.Role = "write") -> list[Segment]:
     if llm.openai_for(role):
-        return openai_segments_from(final.content, sources, MAX_DOCUMENT_CHARS)
+        return openai_segments_from(final.content, sources)
     return segments_from(final.content, sources)
 
 
@@ -164,7 +169,9 @@ async def check(segments: list[Segment], sources: list[Source], message: str,
                     "sentence": seg.text.strip(),
                     "paragraph": context[id(seg)],
                     "sources": "\n\n".join(
-                        f"{s.evidence.citation}:\n{s.document[:CHECK_SOURCE_CHARS]}" for s in relied),
+                        f"{s.evidence.citation}:\n"
+                        + window(s.document, [seg.text, *seg.quotes], CHECK_SOURCE_CHARS)
+                        for s in relied),
                 }
                 try:
                     async with asyncio.timeout(SUPPORT_CHECK_S):
@@ -215,6 +222,7 @@ async def write(message: str, u: Understanding, sources: list[Source], usage: ll
                 instruction: str | None = None, previous: str | None = None,
                 max_tokens: int = MAX_TOKENS, power: Power = POWERS["balanced"],
                 context: list[dict] | None = None, *,
+                followup_context: str | None = None,
                 today: date | None = None) -> AsyncIterator[str | Written]:
     """`context`: content blocks the lawyer attached (their documents' text, images), read
     as the case's material but not cited as legal sources."""
@@ -224,8 +232,11 @@ async def write(message: str, u: Understanding, sources: list[Source], usage: ll
     if compatible:
         keys = ", ".join(s.evidence.key for s in sources)
         system += "\n\n" + prompt("quote_citations").replace("{keys}", keys)
-    content = [*_documents(sources), *(context or []),
-               {"type": "text", "text": _request(message, u, instruction, previous)}]
+    queries = [message, *u.questions, *(phrase for _, phrase in u.issues)]
+    views = [replace(source, document=window(source.document, queries, MAX_DOCUMENT_CHARS))
+             for source in sources]
+    request = _request(message, u, instruction, previous, followup_context)
+    content = [*_documents(views), *(context or []), {"type": "text", "text": request}]
     final = None
     segments: list[Segment] = []
     for attempt in range(2):
@@ -248,14 +259,13 @@ async def write(message: str, u: Understanding, sources: list[Source], usage: ll
             break
         if attempt == 0 and (tail := citations.finish()):
             yield tail
-        candidate = _segments(response, sources, power.write_role) if response else []
+        candidate = _segments(response, views, power.write_role) if response else []
         has_citations = any(s.keys for s in candidate)
         if not segments or has_citations:
             final, segments = response, candidate
         if not sources or has_citations or (response and response.stop_reason == "refusal"):
             break
-        content[-1] = {"type": "text", "text": _request(message, u, instruction, previous)
-                       + "\n" + CITE_AGAIN}
+        content[-1] = {"type": "text", "text": request + "\n" + CITE_AGAIN}
     flagged = await check(segments, sources, message, usage)
     if (segments and not any(s.keys or s.unverified for s in segments)
             and (final is None or final.stop_reason != "refusal")):

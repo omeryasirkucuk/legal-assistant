@@ -13,6 +13,7 @@ import asyncio
 from dataclasses import dataclass
 
 from legal_api import decisions, llm
+from legal_api.agent.windows import window
 from legal_api.retrieval.statutes import StatuteHit
 
 # At or above: the article answers the question. Articles that do scored 0.92-0.96 in our
@@ -46,7 +47,7 @@ def state_of(question: str, hit: StatuteHit) -> dict:
     return {"question": question,
             "article": f"Law {hit.law_number} ({hit.law_title}) art. {hit.label} ({hit.heading})",
             "section": hit.section,
-            "article_text": hit.text[:MAX_TEXT_CHARS]}
+            "article_text": window(hit.text, [question], MAX_TEXT_CHARS)}
 
 
 # For writing a whole answer: is the article needed, not only does it answer the question.

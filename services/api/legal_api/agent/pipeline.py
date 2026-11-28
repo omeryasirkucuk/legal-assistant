@@ -28,6 +28,7 @@ from legal_api.agent.atoms import Segment
 from legal_api.agent.power import POWERS, Power
 from legal_api.agent.research import Research, research
 from legal_api.agent.sources import Source, SourceFinder
+from legal_api.agent.statute_recovery import exact_source
 from legal_api.agent.understand import Understanding, understand
 from legal_api.agent.write import MAX_TOKENS, Written, assemble, write
 from legal_api.calc.court_costs_sources import court_cost_sources
@@ -120,7 +121,7 @@ async def answer_events(question: str, history: list[dict] | None = None,
                         agenda: Agenda | None = None,
                         workspace: Context | None = None,
                         style_loader: Callable[[], Awaitable[StyleBook]] | None = None,
-                        *, today: date | None = None
+                        *, followup_context: str | None = None, today: date | None = None
                         ) -> AsyncIterator[Event]:
     """`style`: the lawyer's style, used when the message asks for a petition; `power`: how
     much work the answer gets; `attachments`: the lawyer's documents for this message;
@@ -148,14 +149,16 @@ async def answer_events(question: str, history: list[dict] | None = None,
         if exact:
             async with db.acquire() as conn:
                 hit = await get_article(conn, *exact)
-            if hit is not None:
-                evidence = finder.article_source(hit).evidence
+            source = finder.article_source(hit) if hit is not None else await exact_source(finder, *exact)
+            if source is not None:
+                route = "indexed_article" if hit is not None else "official_article"
+                evidence = source.evidence
                 segment = Segment(f"**{evidence.citation}**\n\n{evidence.text}",
                                   (evidence.key,))
                 written = Written([segment], assemble([segment]), [])
                 mark("total_s")
                 res = WrittenResult(question, Understanding(task="lookup"), written, ledger,
-                                    usage, timings, {"route": "indexed_article"})
+                                    usage, timings, {"route": route})
                 if result is not None:
                     result["result"] = res
                 yield step_event("analyse", "done", issues=0)
@@ -310,7 +313,8 @@ async def answer_events(question: str, history: list[dict] | None = None,
             try:
                 events = write(question, u, found.sources, usage, instruction,
                                max_tokens=max_tokens, power=power,
-                               context=for_writer(attachments), today=today)
+                               context=for_writer(attachments), followup_context=followup_context,
+                               today=today)
                 async with asyncio.timeout(CASE_SEARCH_WRITE_S if case_search else None), aclosing(events):
                     async for item in events:
                         if isinstance(item, str):

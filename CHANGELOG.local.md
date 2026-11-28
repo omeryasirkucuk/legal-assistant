@@ -1,5 +1,11 @@
 # Local changelog
 
+## 0.11.0 · 2026-11-28
+
+- Rebuild the API and web client and restart both to load the updated Turkish prompts. The release uses the existing database schema and local statute index.
+- Verify an unindexed provision and a missing issue against the official source, a follow-up that asks for the rationale, and the response when the live service is unavailable. Protected mode keeps statute discovery local.
+- Run `uv run --locked python -m legal_api.evaluation.golden --only ID` from `services/api` with the migrated database and configured models. An evaluation that misses the selected criteria exits nonzero.
+
 ## 0.10.0 · 2026-11-27
 
 - Apply Alembic revision a3282fd12b90 and rebuild the API and web client to enable problem reporting.

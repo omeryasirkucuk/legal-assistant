@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 
 from legal_api import llm
+from legal_api.grounding.normalize import tr_fold
 
 _SYSTEM = (
     "You grade a Turkish legal assistant's answer. For each expected point, decide whether "
@@ -56,4 +57,8 @@ async def _grade(question: str, answer: str, points: list[str], usage: llm.Usage
             f"For every expected point, in order: its number, the sentence of the answer that "
             f"states it (empty if none), and whether it is covered.")}])
     points_out = json.loads(next(b.text for b in response.content if b.type == "text"))["points"]
-    return [p["covered"] and bool(p["answer_quote"].strip()) for p in points_out]
+    if [p["point"] for p in points_out] != list(range(1, len(points) + 1)):
+        return []
+    normalized_answer = tr_fold(answer)
+    return [p["covered"] and bool(quote := tr_fold(p["answer_quote"]))
+            and quote in normalized_answer for p in points_out]

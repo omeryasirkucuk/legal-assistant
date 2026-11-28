@@ -7,7 +7,7 @@ from types import SimpleNamespace
 
 import pytest
 from httpx import ASGITransport, AsyncClient
-from sqlalchemy import text
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 from legal_api import llm
@@ -276,30 +276,31 @@ async def test_out_of_scope_chat_bypasses_research_and_uses_message_date(monkeyp
     async def unexpected(*_args, **_kwargs):
         pytest.fail("An out-of-scope request should skip research, writing and title generation")
 
-    # 21:15 UTC on 26 November is already 27 November in Istanbul.
-    original_now = Message.__table__.c.created_at.default.arg
+    # 21:15 UTC on 26 November is already 27 November in Istanbul. Set it
+    # before insertion so this works even when SQLAlchemy has cached an INSERT.
+    def message_time(_mapper, _connection, message):
+        if message.role == "user":
+            message.created_at = datetime(2026, 11, 26, 21, 15, tzinfo=UTC)
 
-    def message_time(context):
-        if context.get_current_parameters()["role"] == "user":
-            return datetime(2026, 11, 26, 21, 15, tzinfo=UTC)
-        return original_now(context)
-
-    monkeypatch.setattr(Message.__table__.c.created_at.default, "arg", message_time)
     monkeypatch.setattr(llm, "create", classify)
     monkeypatch.setattr(pipeline, "research", unexpected)
     monkeypatch.setattr(pipeline, "write", unexpected)
     monkeypatch.setattr(chats, "generate_title", unexpected)
     question = "dün ki beşiktaş maçı kaç kaç bitti"
-    async with await _client() as c:
-        await register_invited(c, _email("outside-scope"), "Test")
-        chat_id = (await c.post("/chats", json={"content": question})).json()["id"]
-        response = await c.post(f"/chats/{chat_id}/messages", json={"content": question})
-        assert "event: saved" in response.text
-        assert "event: evidence" not in response.text
-        messages = (await c.get(f"/chats/{chat_id}/messages")).json()
-        assert messages[-1]["meta"]["answer"]["task"] == "direct"
-        assert "checked" not in messages[-1]["meta"]
-        assert messages[-1]["content"].startswith("Ben bir hukuk asistanıyım.")
+    event.listen(Message, "before_insert", message_time)
+    try:
+        async with await _client() as c:
+            await register_invited(c, _email("outside-scope"), "Test")
+            chat_id = (await c.post("/chats", json={"content": question})).json()["id"]
+            response = await c.post(f"/chats/{chat_id}/messages", json={"content": question})
+            assert "event: saved" in response.text
+            assert "event: evidence" not in response.text
+            messages = (await c.get(f"/chats/{chat_id}/messages")).json()
+            assert messages[-1]["meta"]["answer"]["task"] == "direct"
+            assert "checked" not in messages[-1]["meta"]
+            assert messages[-1]["content"].startswith("Ben bir hukuk asistanıyım.")
+    finally:
+        event.remove(Message, "before_insert", message_time)
 
 
 async def test_explicit_article_text_is_served_with_its_source(monkeypatch):

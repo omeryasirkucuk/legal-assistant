@@ -20,6 +20,7 @@ HOSTS = (
     "tuketici.ticaret.gov.tr",
 )
 MAX_BYTES = 8 * 1024 * 1024
+_QUERY_FOLD = str.maketrans("IİâîûÂÎÛ", "ıiaiuaiu")
 CHARSET = re.compile(rb"charset\s*=\s*['\"]?([A-Za-z0-9_-]+)", re.IGNORECASE)
 
 
@@ -37,7 +38,7 @@ def vocabulary() -> frozenset[str]:
 
 
 def public_query(text: str) -> str:
-    words = re.findall(r"[a-zçğıöşü]+", text.translate(str.maketrans("Iİ", "ıi")).lower())
+    words = re.findall(r"[a-zçğıöşü]+", text.translate(_QUERY_FOLD).lower())
     return " ".join(dict.fromkeys(word for word in words if word in vocabulary()))
 
 
@@ -52,7 +53,7 @@ def official_url(url: str) -> str | None:
         if host == "mevzuat.gov.tr" and parsed.path.lower() == "/mevzuat":
             params = {k.lower(): v for k, v in parse_qs(parsed.query).items()}
             keys = ("mevzuattur", "mevzuattertip", "mevzuatno")
-            if not all(len(params.get(k, [])) == 1 and re.fullmatch(r"[0-9]{1,8}", params[k][0])
+            if not all(len(params.get(k, [])) == 1 and re.fullmatch(r"[0-9]{1,10}", params[k][0])
                        for k in keys):
                 return None
             filename = ".".join(params[k][0] for k in keys)

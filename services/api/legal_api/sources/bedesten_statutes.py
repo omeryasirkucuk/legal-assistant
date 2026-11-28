@@ -23,6 +23,7 @@ from legal_api.sources.types import Article, StatuteRef
 BASE = "https://bedesten.adalet.gov.tr/mevzuat"
 SOURCE = "Bedesten legislation"
 MAX_PAGE_SIZE = 20
+MAX_STATUTE_RESPONSE_BYTES = 16 * 1024 * 1024
 
 # Shared by every request in the process: statutes change rarely.
 _cache = TTLCache()
@@ -32,15 +33,22 @@ class BedestenStatutes:
     def __init__(self, gateway: Gateway):
         self._gw = gateway
 
-    async def _post(self, endpoint: str, data: dict, paging: bool = False) -> dict:
+    async def _post(self, endpoint: str, data: dict, paging: bool = False, *,
+                    max_bytes: int | None = None) -> dict:
         body: dict = {"data": data}
         if paging:
             body["paging"] = True
-        reply = await self._gw.json("POST", f"{BASE}/{endpoint}", source=SOURCE, json=body)
+        reply = await self._gw.json("POST", f"{BASE}/{endpoint}", source=SOURCE,
+                                    json=body, max_bytes=max_bytes)
+        if not isinstance(reply, dict):
+            raise SourceError(f"{SOURCE}: unexpected response")
         meta = reply.get("metadata") or {}
+        data = reply.get("data") or {}
+        if not isinstance(meta, dict) or not isinstance(data, dict):
+            raise SourceError(f"{SOURCE}: unexpected response")
         if meta.get("FMTY") == "ERROR":
             raise SourceError(f"{SOURCE}: {meta.get('FMTE', 'error')}")
-        return reply.get("data") or {}
+        return data
 
     async def search(self, *, title: str | None = None, phrase: str | None = None,
                      number: str | None = None, page: int = 1,
@@ -56,7 +64,10 @@ class BedestenStatutes:
             query["phrase"] = phrase
         data = await _cache.get(("search", tuple(sorted(query.items()))),
                                 lambda: self._post("searchDocuments", query, paging=True))
-        refs = [self._ref(item) for item in data.get("mevzuatList") or []]
+        records = data.get("mevzuatList") or []
+        if not isinstance(records, list):
+            raise SourceError(f"{SOURCE}: unexpected search results")
+        refs = [self._ref(item) for item in records if isinstance(item, dict)]
         return int(data.get("total") or 0), refs
 
     async def _nodes(self, statute: StatuteRef) -> list[dict]:
@@ -114,16 +125,26 @@ class BedestenStatutes:
         return Article(statute=statute, article_id=article_id, number=display, text=text,
                        updated_at=None, url=statute.url)
 
+    async def statute_text(self, statute: StatuteRef) -> str:
+        """Read the official consolidated instrument in one request."""
+        data = await _cache.get(("statute", statute.statute_id), lambda: self._post(
+            "getDocumentContent", {"documentType": "MEVZUAT", "id": statute.statute_id},
+            max_bytes=MAX_STATUTE_RESPONSE_BYTES))
+        content = data.get("content")
+        if not isinstance(content, str) or not content:
+            raise SourceError(f"{SOURCE}: no consolidated text")
+        return html_to_text(base64.b64decode(content).decode("utf-8", "replace"))
+
     @staticmethod
     def _ref(item: dict) -> StatuteRef:
-        kind = (item.get("mevzuatTur") or {}).get("name") or ""
+        kind = item.get("mevzuatTur") or {}
         return StatuteRef(
             statute_id=str(item.get("mevzuatId", "")),
             number=str(item.get("mevzuatNo", "")),
-            title=(item.get("mevzuatAdi") or "").strip(),
-            kind=kind,
+            title=str(item.get("mevzuatAdi") or "").strip(),
+            kind=str(kind.get("name") or "") if isinstance(kind, dict) else "",
             gazette_no=item.get("resmiGazeteSayisi") or None,
-            url=item.get("url") or "https://www.mevzuat.gov.tr",
+            url=str(item.get("url") or "https://www.mevzuat.gov.tr"),
         )
 
 

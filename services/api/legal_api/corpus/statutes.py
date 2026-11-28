@@ -12,7 +12,6 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import base64
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -26,7 +25,6 @@ from legal_api.grounding.normalize import tr_lower
 from legal_api.locale import section_levels, statute_term
 from legal_api.sources import bedesten_statutes as bs
 from legal_api.sources.gateway import Gateway
-from legal_api.sources.text import html_to_text
 
 # Core codes a litigator needs daily; extend freely.
 CORE_LAWS = ["2004", "6098", "4721", "6100", "5237", "5271", "2577", "6102", "4857", "7036",
@@ -144,10 +142,7 @@ async def fetch_law(statutes: bs.BedestenStatutes, number: str):
     if not refs:
         raise LookupError(f"law {number} not found")
     ref = refs[0]
-    data = await statutes._post("getDocumentContent",
-                                {"documentType": "MEVZUAT", "id": ref.statute_id})
-    html = base64.b64decode(data["content"]).decode("utf-8", "replace")
-    return ref, split_articles(html_to_text(html))
+    return ref, split_articles(await statutes.statute_text(ref))
 
 
 async def sync(numbers: list[str]) -> None:

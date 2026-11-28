@@ -23,9 +23,18 @@ treated as document content. Analysis, writing, the agenda and calculations shar
 Istanbul calendar date when the message was received. For example, on 27 November 2026,
 “dün” in that message refers to 26 November 2026. Explicit dates in the case are preserved.
 
-An explicit request for an indexed article's text, such as `6098 sayılı Kanun madde 344`, returns the
-article and its source directly from the local index. Statute and case-law research run
-concurrently. Petition drafts use one shared decision search and cite only decisions verified
+An explicit request for an article's text, such as `6098 sayılı Kanun madde 344`, checks
+the local index first and can retrieve an unindexed article from official consolidated legislation.
+For other answers the assistant checks whether local provisions support each material issue. It
+can look up missing articles and regulations through the Ministry of Justice's Bedesten service.
+Outbound statute searches use public law identifiers or terms from a fixed legal vocabulary.
+The recovery step has a shared 16-second budget and keeps completed results. Protected mode
+uses the local index. Follow-up explanations use the earlier turn as context and ground legal
+claims in verified material. When facts or source coverage leave the result open, the answer
+identifies the point that remains unresolved and explains any supported alternatives. The writer
+uses relevant passages from long provisions, while the source viewer retains the complete article.
+
+Statute and case-law research run concurrently. Petition drafts use one shared decision search and cite only decisions verified
 against their material facts and legal route. The screening passage includes the majority
 disposition, and the source viewer retains the full decision, including dissents. A direct match requires affirmative source support for each case condition.
 Explicit precedent searches show directly
@@ -43,6 +52,16 @@ an explicit precedent search takes too long. A slow citation support check marks
 statements for review while preserving the answer and its citations. The final event reports
 `first_delta_s` when text streamed and `total_s` for the generation run. Saved answer traces
 include separate durations for statute and case-law research.
+
+The golden evaluation uses chat routing and the application's configured models. With the
+local API database migrated and the model connection configured, run this from `services/api`.
+
+```bash
+uv run --locked python -m legal_api.evaluation.golden --only is-2 abstain-1
+```
+
+The command reports coverage, citations, grounding flags and timings, and exits nonzero if a
+selected case fails or is skipped.
 
 ## Layout
 

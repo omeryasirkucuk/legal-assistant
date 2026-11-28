@@ -28,6 +28,7 @@ class Source:
     evidence: Evidence
     document: str
     case_match: Match | None = None
+    source_status: str = ""
 
 
 TITLE_PREFIX = "Article title: "
@@ -49,7 +50,7 @@ class SourceFinder:
     def __init__(self, ledger: EvidenceLedger, db: asyncpg.Pool, gateway: Gateway):
         self.ledger = ledger
         self._db = db
-        self._live = BedestenStatutes(gateway)
+        self.live_statutes = BedestenStatutes(gateway)
         self._decisions = BedestenDecisions(gateway)
 
     def article_source(self, hit: StatuteHit, referred: tuple[str, str] | None = None) -> Source:
@@ -67,7 +68,8 @@ class SourceFinder:
             document = (f"Referred to by {referred[0]}, in the sentence \"{referred[1]}\": this "
                         f"article states the rule that sentence points to (the current one where "
                         f"the law it names was repealed).\n{document}")
-        return Source(evidence, document)
+        return Source(evidence, document,
+                      source_status=f"Local official edition fetched {hit.fetched_at.date()}")
 
     async def article(self, law: str, label: str) -> Source | None:
         """One named article: from the local index, else live from the official service."""
@@ -77,11 +79,11 @@ class SourceFinder:
             return self.article_source(hit)
         try:
             if law.strip().isdigit():
-                _, refs = await self._live.search(number=law.strip(), size=5)
+                _, refs = await self.live_statutes.search(number=law.strip(), size=5)
                 refs.sort(key=lambda r: r.kind != "KANUN")
             else:
-                _, refs = await self._live.search(title=law, size=5)
-            found = await self._live.article(refs[0], label) if refs else None
+                _, refs = await self.live_statutes.search(title=law, size=5)
+            found = await self.live_statutes.article(refs[0], label) if refs else None
         except (SourceError, ValueError):
             return None
         return Source(self.ledger.add_article(found), found.text) if found else None

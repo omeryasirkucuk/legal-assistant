@@ -11,12 +11,17 @@ import argparse
 import asyncio
 import json
 import re
+from contextlib import aclosing
 from datetime import UTC, datetime
 
 from legal_api import llm
-from legal_api.agent.pipeline import WrittenResult, answer
+from legal_api.agent.pipeline import WrittenResult
+from legal_api.agent.turn import Previous, turn_events
 from legal_api.config import REPO_ROOT
+from legal_api.db.app_models import LLMConnectionSettings
+from legal_api.db.session import get_sessionmaker
 from legal_api.evaluation.coverage import grade_coverage
+from legal_api.privacy.llm_settings import runtime_config
 
 QUESTIONS = REPO_ROOT / "eval" / "golden" / "questions.jsonl"
 OUT_DIR = REPO_ROOT / "var" / "eval"
@@ -54,13 +59,36 @@ async def metrics(item: dict, result: WrittenResult) -> dict:
 
 
 def _passed(m: dict) -> bool:
-    return all(m["covered"]) and m["flagged"] == 0
+    if not (m["covered"] and all(m["covered"]) and m["answer"].strip()):
+        return False
+    if m["expect"] == "answer":
+        return m["cited"] > 0 and m["flagged"] == 0
+    if m["expect"] == "abstain":
+        return all(flag.get("reason") == "citation_missing"
+                   for flag in m["flagged_sentences"])
+    return False
 
 
-async def run(only: list[str], concurrency: int, max_usd: float) -> None:
+async def _chat_answer(item: dict) -> WrittenResult:
+    history = item.get("history") or []
+    previous = None
+    if len(history) >= 2 and history[-2]["role"] == "user" and history[-1]["role"] == "assistant":
+        previous = Previous(history[-2]["content"], None, history[-1]["content"])
+    holder = {}
+    async with aclosing(turn_events(item["question"], history, previous, holder)) as events:
+        async for _ in events:
+            pass
+    return holder["result"]
+
+
+async def run(only: list[str], concurrency: int, max_usd: float) -> bool:
     items = [json.loads(line) for line in QUESTIONS.read_text(encoding="utf-8").splitlines()
              if line.strip()]
     items = [i for i in items if not only or i["id"] in only]
+    if not items:
+        raise ValueError("no golden questions selected")
+    async with get_sessionmaker()() as db:
+        config = runtime_config(await db.get(LLMConnectionSettings, 1))
     gate = asyncio.Semaphore(concurrency)
     spent = 0.0
 
@@ -70,8 +98,11 @@ async def run(only: list[str], concurrency: int, max_usd: float) -> None:
             if spent >= max_usd:
                 print(f"  skipped {item['id']}: budget {max_usd} $ reached", flush=True)
                 return None
-            # "history": earlier turns of the chat, for follow-up questions.
-            m = await metrics(item, await answer(item["question"], item.get("history")))
+            token = llm.set_runtime_config(config)
+            try:
+                m = await metrics(item, await _chat_answer(item))
+            finally:
+                llm.reset_runtime_config(token)
             spent += m["cost_usd"] + m["eval_cost_usd"]
             print(f"  done {m['id']}: {m['seconds']}s ${m['cost_usd']} cov {m['coverage']}",
                   flush=True)
@@ -93,7 +124,7 @@ async def run(only: list[str], concurrency: int, max_usd: float) -> None:
     seconds = sorted(m["seconds"] for m in results)
     print(f"\npassed {sum(_passed(m) for m in results)}/{len(results)}; "
           f"coverage {sum(points)}/{len(points)}; "
-          f"median {seconds[len(seconds) // 2]}s; "
+          f"median {seconds[len(seconds) // 2] if seconds else 'n/a'}s; "
           f"answers ${sum(m['cost_usd'] for m in results):.2f} + "
           f"grading ${sum(m['eval_cost_usd'] for m in results):.2f}")
     steps: dict[str, float] = {}
@@ -102,6 +133,7 @@ async def run(only: list[str], concurrency: int, max_usd: float) -> None:
             steps[step] = steps.get(step, 0.0) + row["usd"]
     print("cost by step: " + ", ".join(f"{k} ${v:.3f}" for k, v in steps.items()))
     print(f"details: {out}")
+    return len(results) == len(items) and all(_passed(m) for m in results)
 
 
 def main() -> None:
@@ -111,7 +143,7 @@ def main() -> None:
     parser.add_argument("--max-usd", type=float, default=0.5,
                         help="stop starting new questions once this much has been spent")
     args = parser.parse_args()
-    asyncio.run(run(args.only, args.concurrency, args.max_usd))
+    raise SystemExit(0 if asyncio.run(run(args.only, args.concurrency, args.max_usd)) else 1)
 
 
 if __name__ == "__main__":
