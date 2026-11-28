@@ -17,7 +17,7 @@ from legal_api.agent.screen import ANSWERS, INSTRUCTIONS, NEEDED, screen
 from legal_api.agent.sources import Source, SourceFinder, article_document
 from legal_api.agent.windows import relevance, terms, window
 from legal_api.config import get_settings
-from legal_api.corpus.statutes import ParsedArticle, split_articles
+from legal_api.corpus.statutes import ParsedArticle, persist_law, split_articles
 from legal_api.grounding.normalize import tr_fold
 from legal_api.prompts import prompt
 from legal_api.retrieval.statutes import StatuteHit
@@ -40,6 +40,7 @@ NAMED_RELEVANCE = 0.60
 SCOPED_RELEVANCE = 0.72
 MAX_SOURCES = 6
 MAX_STATUTE_CHARS = 2_000_000
+MAX_PERSISTED = 2         # recovered laws kept in the local index per answer
 LAW_NUMBER = re.compile(r"[1-9][0-9]{2,4}")
 _NUMBER_AND_TITLE = re.compile(r"([1-9][0-9]{2,4})\s+sayılı\s+(.+)", re.IGNORECASE)
 _TITLE_ACCENTS = str.maketrans("âîû", "aiu")
@@ -47,6 +48,7 @@ DIRECT_RULE = INSTRUCTIONS + (
     " The candidate must actually state the legal rule for the named issue and regimen. "
     "A heading, definition alone, or reference that delegates the material rule is insufficient."
 )
+_persist_tasks: set[asyncio.Task] = set()   # keeps background law-indexing tasks alive
 
 
 @dataclass(frozen=True)
@@ -282,6 +284,22 @@ async def _find_planned_titles(finder: SourceFinder, issues: list[tuple[str, str
     await asyncio.gather(*(_named_for_question(
         finder, law, [], issues, question, usage, [], additional)
         for law in names[:limit]))
+
+
+def keep_recovered_laws(provisions: list[Provision]) -> None:
+    """Keep the recovered laws in the local index, in the background: the next question on
+    the same topic finds them by the local search, without the live fetch, its rate limit
+    and its screening cost. Regulations (no public law number) are left to the live
+    fallback as before."""
+    if get_settings().protected_data:
+        return
+    numbers = list(dict.fromkeys(
+        provision.statute.number for provision in provisions
+        if provision.statute.kind == "KANUN" and LAW_NUMBER.fullmatch(provision.statute.number)))
+    for number in numbers[:MAX_PERSISTED]:
+        task = asyncio.create_task(persist_law(number))
+        _persist_tasks.add(task)
+        task.add_done_callback(_persist_tasks.discard)
 
 
 async def recover(finder: SourceFinder, hints: list[tuple[str, str]],

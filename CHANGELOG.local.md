@@ -1,5 +1,10 @@
 # Local changelog
 
+## 0.12.0 · 2026-11-28
+
+- Rebuild the API and web client after updating. No database migration is required, but the statute index must be extended: the release readiness check fails until the new core laws are indexed and runs the sync itself (about ten minutes on the VM; the sync waits out the official service's rate-limit cooldown once). To run it manually: `uv run --locked python -m legal_api.corpus.statutes` from `services/api`.
+- Verify a question from a newly indexed area (for example a traffic-law or data-protection question) is answered with local sources, and that repeating it is faster than the first time.
+
 ## 0.11.3 · 2026-11-28
 
 - Rebuild the API and web client to load the article selection prompt. The release uses the existing database schema. Verify open-ended questions against two different regulations and a comparative follow-up that cites the previous and current provisions.

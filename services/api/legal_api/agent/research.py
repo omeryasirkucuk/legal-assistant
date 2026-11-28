@@ -20,7 +20,7 @@ from legal_api.agent.follow import follow_references
 from legal_api.agent.power import POWERS, Power
 from legal_api.agent.screen import ANSWERS, NEEDED, screen
 from legal_api.agent.sources import Source, SourceFinder
-from legal_api.agent.statute_recovery import DIRECT_RULE, recover
+from legal_api.agent.statute_recovery import DIRECT_RULE, keep_recovered_laws, recover
 from legal_api.agent.understand import Understanding
 from legal_api.retrieval.hybrid import fuse
 from legal_api.retrieval.statutes import (
@@ -230,6 +230,7 @@ async def _statute_sources(db: asyncpg.Pool, finder: SourceFinder, question: str
         links = group.create_task(adjacent())
 
     public, discovery_status = recovery.result()
+    keep_recovered_laws(public)
     nearby_hits, followed = links.result()
     kept += nearby_hits
     progress("references", "done", count=len(followed) + len(public))

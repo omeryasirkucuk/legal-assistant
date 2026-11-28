@@ -104,6 +104,11 @@ status. `GET /ready` returns HTTP 503 until the required core laws are indexed a
 missing law numbers. To populate the optional local decision archive, follow the ingestion
 commands in [Architecture](docs/ARCHITECTURE.md#running-locally).
 
+The index carries 60 core laws across the areas of Turkish law, and it grows on demand:
+when an answer recovers a law from the official consolidated legislation service, that law
+is kept in the index in the background, so the next question on the same topic is answered
+from the local search without the live fetch, its rate limit and its screening cost.
+
 Maintain the dated calculator tables in `locales/tr`. Fee and severance results require a table
 covering the requested period. Interest calculations report the covered days and identify any
 part of the request outside the table.

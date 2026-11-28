@@ -1,5 +1,9 @@
 # Status
 
+Release 0.12.0 extends the statute index from 17 to 60 core laws across the areas of
+Turkish law, and keeps laws recovered live from the official service in the index, so
+repeated questions on the same topic are answered locally.
+
 Release 0.3.0 adds sourced calculations and document updates in chat. The app can save
 calculation revisions, present them inline or as Excel, and make checked Word copies.
 
@@ -19,7 +23,7 @@ The measurements and probes below describe the October evaluation runs.
 - Follow-up routing: reformat requests answered from the previous answer without retrieval;
   follow-up questions retrieved together with the question they follow.
 - Decision search mode without an LLM.
-- Statute index (17 laws, 5,973 articles) and a 6,693-decision local archive with embeddings.
+- Statute index (60 core laws, about 10,400 articles; recovered laws are kept) and a 6,693-decision local archive with embeddings.
 - Live official sources: Bedesten decisions and legislation, Constitutional Court.
 - Petition drafting (D45-D60): case kinds and guides, asking only when key facts are missing,
   a sample library (Word, PDF, UDF) with duplicate detection, style learning, requests settled

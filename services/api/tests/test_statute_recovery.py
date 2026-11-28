@@ -305,3 +305,96 @@ async def test_number_and_title_hints_match_publisher_and_keep_private_numbers_l
         "Başvuru", llm.Usage(), blocked_numbers={"4982"})
     assert [(p.statute.number, p.article.label) for p in found] == [("6698", "13")]
     assert status == "recovered" and ("search", "4982") not in official.calls
+
+
+async def test_recovered_public_laws_are_kept_in_the_background(monkeypatch):
+    monkeypatch.setattr(statute_recovery, "get_settings",
+                        lambda: SimpleNamespace(protected_data=False))
+    kept = []
+
+    async def persist(number):
+        kept.append(number)
+
+    monkeypatch.setattr(statute_recovery, "persist_law", persist)
+    article = ParsedArticle("main", "11", "Başvuru", "Metin")
+    statute_recovery.keep_recovered_laws([
+        statute_recovery.Provision(_reference("4982", "BİLGİ EDİNME HAKKI KANUNU"), article),
+        statute_recovery.Provision(_reference("4982", "BİLGİ EDİNME HAKKI KANUNU"), article),
+        statute_recovery.Provision(
+            _reference("201811296", "YÖNETMELİK", "YONETMELIK", 3), article),
+        statute_recovery.Provision(_reference("2918", "KARAYOLLARI TRAFİK KANUNU"), article),
+        statute_recovery.Provision(_reference("5901", "TÜRK VATANDAŞLIĞI KANUNU"), article),
+    ])
+    await asyncio.wait_for(asyncio.gather(*list(statute_recovery._persist_tasks)), 1)
+    assert kept == ["4982", "2918"]   # laws only, once each, at most two per answer
+
+
+def test_protected_mode_schedules_no_persistence(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    monkeypatch.setattr(statute_recovery, "get_settings",
+                        lambda: SimpleNamespace(protected_data=True))
+    persist = AsyncMock()
+    monkeypatch.setattr(statute_recovery, "persist_law", persist)
+    statute_recovery.keep_recovered_laws([statute_recovery.Provision(
+        _reference("4982", "BİLGİ EDİNME HAKKI KANUNU"),
+        ParsedArticle("main", "11", "Başvuru", "Metin"))])
+    persist.assert_not_called()
+
+
+async def test_persist_law_guards_the_index(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    from legal_api.corpus import statutes as corpus
+
+    class DummyGateway:
+        def __init__(self, *_args, **_kwargs):
+            pass
+
+        async def aclose(self):
+            pass
+
+    monkeypatch.setattr(corpus, "Gateway", DummyGateway)
+    monkeypatch.setattr(corpus, "register_vector", AsyncMock())
+
+    async def no_connection(*_args, **_kwargs):
+        raise AssertionError("a registry number must not be fetched")
+
+    monkeypatch.setattr(corpus.asyncpg, "connect", no_connection)
+    await corpus.persist_law("201811296")     # registry numbers stay with the live fallback
+
+    indexed = SimpleNamespace(fetchrow=AsyncMock(return_value=(1,)), close=AsyncMock())
+    index_law = AsyncMock()
+    monkeypatch.setattr(corpus.asyncpg, "connect", AsyncMock(return_value=indexed))
+    monkeypatch.setattr(corpus, "index_law", index_law)
+    await corpus.persist_law("4982")
+    index_law.assert_not_awaited()            # already indexed: left alone
+
+    monkeypatch.setattr(corpus.asyncpg, "connect", AsyncMock(side_effect=OSError("down")))
+    await corpus.persist_law("4982")          # a background failure is swallowed
+
+
+async def test_research_keeps_recovered_laws(monkeypatch):
+    from unittest.mock import AsyncMock
+
+    provision = statute_recovery.Provision(
+        _reference("4982", "BİLGİ EDİNME HAKKI KANUNU"),
+        ParsedArticle("main", "11", "Başvuru", "Metin"))
+    monkeypatch.setattr(research, "candidates",
+                        AsyncMock(return_value=research.Candidates([], set(), [])))
+    monkeypatch.setattr(research, "screen", AsyncMock(return_value=[]))
+    monkeypatch.setattr(research, "_issue_coverage", AsyncMock(return_value=([], [])))
+    monkeypatch.setattr(research, "nearby", AsyncMock(return_value=[]))
+    monkeypatch.setattr(research, "siblings", AsyncMock(return_value=[]))
+    monkeypatch.setattr(research, "follow_references", AsyncMock(return_value=[]))
+    monkeypatch.setattr(research, "recover",
+                        AsyncMock(return_value=([provision], "recovered")))
+    kept: list[str] = []
+    monkeypatch.setattr(research, "keep_recovered_laws",
+                        lambda provisions: kept.extend(p.statute.number for p in provisions))
+    u = Understanding(task="lookup", issues=[("Başvuru süresi", "başvuru süresi")])
+    found = await research._statute_sources(
+        None, _finder(Official({})), "Başvuru süresi ne?", "Başvuru süresi ne?", u,
+        llm.Usage(), lambda *_args, **_kwargs: None, research.POWERS["balanced"])
+    assert kept == ["4982"]
+    assert found.trace["live_statutes"] == ["4982/11"]

@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import logging
 import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -24,13 +25,36 @@ from legal_api.embeddings import embed_passages
 from legal_api.grounding.normalize import tr_lower
 from legal_api.locale import section_levels, statute_term
 from legal_api.sources import bedesten_statutes as bs
-from legal_api.sources.gateway import Gateway
+from legal_api.sources.gateway import Gateway, SourceBlocked
 
-# Core codes a litigator needs daily; extend freely.
-CORE_LAWS = ["2004", "6098", "4721", "6100", "5237", "5271", "2577", "6102", "4857", "7036",
-             "6325", "634", "1136", "7201", "492", "6502", "2709",
-             # The 1971 labour law: its art. 14 (severance pay) is still in force.
-             "1475"]
+logger = logging.getLogger(__name__)
+
+# Core laws a lawyer can ask about by topic: the codes used daily, plus the laws that cover
+# the areas the codes do not (tax, social security, traffic, citizenship, data protection,
+# intellectual property, public administration, finance, notary, mediation and more).
+# Anything else is fetched on demand by the answer pipeline and kept (persist_law), so the
+# index grows with the questions asked.
+CORE_LAWS = [
+    # Civil law and procedure.
+    "2709", "4721", "6098", "6100", "2004", "6102", "5235", "2577", "2644", "3402",
+    "634", "3194", "6306", "2872", "1512", "4686",
+    # Criminal law.
+    "5237", "5271", "5275", "3713",
+    # Labour and social security.
+    "4857", "7036", "6331", "4447", "5510",
+    # The 1971 labour law: its art. 14 (severance pay) is still in force.
+    "1475",
+    # Consumer, commerce, finance and insurance.
+    "6502", "2918", "5684", "4054", "5411", "6361", "6362", "6493",
+    # Intellectual property, data and media.
+    "5846", "6769", "6698", "5651",
+    # Tax.
+    "213", "193", "5520", "3065", "6183", "1319", "7338", "492",
+    # Public law and administration.
+    "657", "5393", "5216", "3071", "4982", "4734", "5901", "6458", "5253", "5737", "6701",
+    # Practice.
+    "1136", "6325", "7201",
+]
 
 
 @dataclass(frozen=True)
@@ -145,6 +169,62 @@ async def fetch_law(statutes: bs.BedestenStatutes, number: str):
     return ref, split_articles(await statutes.statute_text(ref))
 
 
+async def index_law(conn: asyncpg.Connection, statutes: bs.BedestenStatutes,
+                    number: str) -> bs.StatuteRef:
+    """Fetch one law, embed its articles and replace its index rows atomically. Raises
+    LookupError when the official service has no such law."""
+    ref, articles = await fetch_law(statutes, number)
+    if not articles:
+        raise ValueError(f"law {number} returned no articles")
+    vectors = embed_passages([f"{a.section}\n{a.heading}\n{a.text}"[:2000] for a in articles])
+    now = datetime.now(UTC)
+    async with conn.transaction():
+        await conn.execute("DELETE FROM statute_articles WHERE law_number = $1", number)
+        await conn.copy_records_to_table(
+            "statute_articles",
+            columns=["law_number", "law_title", "statute_id", "kind", "label",
+                     "position", "heading", "section", "text", "url", "fetched_at",
+                     "embedding"],
+            records=[(number, ref.title, ref.statute_id, a.kind, a.label, i, a.heading,
+                      a.section, a.text, ref.url, now, v)
+                     for i, (a, v) in enumerate(zip(articles, vectors, strict=True))])
+    return ref
+
+
+_persist_lock = asyncio.Lock()
+_persisting: set[str] = set()      # laws being indexed now; answers do not repeat the work
+
+
+async def persist_law(number: str) -> None:
+    """Index one law in the background on its own connection and gateway: the answer's
+    pool and HTTP client are closed by the time this runs. A law recovered live during an
+    answer is kept, so the next question on the same topic searches it locally instead of
+    fetching the official service again. Never raises: on failure the live fallback stays
+    as it was."""
+    if not re.fullmatch(r"[1-9][0-9]{2,4}", number):
+        return
+    async with _persist_lock:
+        if number in _persisting:
+            return
+        _persisting.add(number)
+    gateway = Gateway(allow_requests=True)
+    conn = None
+    try:
+        conn = await asyncpg.connect(asyncpg_dsn())
+        await register_vector(conn)
+        already = await conn.fetchrow(
+            "SELECT 1 FROM statute_articles WHERE law_number = $1 LIMIT 1", number)
+        if already is None:
+            await index_law(conn, bs.BedestenStatutes(gateway), number)
+    except Exception:   # background work must never disturb the answer
+        logger.exception("keeping law %s in the index failed", number)
+    finally:
+        _persisting.discard(number)
+        await gateway.aclose()
+        if conn is not None:
+            await conn.close()
+
+
 async def sync(numbers: list[str]) -> None:
     if not all(re.fullmatch(r"[0-9]{1,5}", number) for number in numbers):
         raise ValueError("statute sync accepts public law numbers only")
@@ -154,23 +234,19 @@ async def sync(numbers: list[str]) -> None:
     statutes = bs.BedestenStatutes(gateway)
     try:
         for number in numbers:
-            ref, articles = await fetch_law(statutes, number)
-            if not articles:
-                raise ValueError(f"law {number} returned no articles; keeping the current index")
-            vectors = embed_passages([f"{a.section}\n{a.heading}\n{a.text}"[:2000]
-                                      for a in articles])
-            now = datetime.now(UTC)
-            async with conn.transaction():
-                await conn.execute("DELETE FROM statute_articles WHERE law_number = $1", number)
-                await conn.copy_records_to_table(
-                    "statute_articles",
-                    columns=["law_number", "law_title", "statute_id", "kind", "label",
-                             "position", "heading", "section", "text", "url", "fetched_at",
-                             "embedding"],
-                    records=[(number, ref.title, ref.statute_id, a.kind, a.label, i, a.heading,
-                              a.section, a.text, ref.url, now, v)
-                             for i, (a, v) in enumerate(zip(articles, vectors, strict=True))])
-            print(f"{number} {ref.title}: {len(articles)} articles", flush=True)
+            # The official service rate-limits long batch runs. Wait out its cooldown once
+            # and try the same law again; a second refusal ends the run.
+            for attempt in (0, 1):
+                try:
+                    ref = await index_law(conn, statutes, number)
+                    print(f"{number} {ref.title}: indexed", flush=True)
+                    break
+                except SourceBlocked as blocked:
+                    if attempt:
+                        raise
+                    print(f"{number}: service cooldown, waiting {blocked.retry_after:.0f}s",
+                          flush=True)
+                    await asyncio.sleep(blocked.retry_after + 1.0)
     finally:
         await gateway.aclose()
         await conn.close()

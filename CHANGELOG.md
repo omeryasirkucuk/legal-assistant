@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.0 · 2026-11-28
+
+- Cover all areas of Turkish law in the statute index: the core set grew from 17 to 60 laws (tax, social security, traffic, citizenship, data protection, intellectual property, public administration, finance, notary, mediation, foundations and more), so common questions are answered from the local search instead of the slower live recovery.
+- Keep recovered laws in the local index: a law fetched from the official consolidated legislation service during an answer is indexed in the background, and the next question on the same topic finds it locally. Registry instruments without a public law number stay with the live fallback.
+- Wait out the official service's rate-limit cooldown once during a batch statute sync and retry the same law, instead of failing the run.
+
 ## 0.11.3 · 2026-11-28
 
 - Use the official instrument’s article headings and the full question to find rules and exceptions when no article number is supplied. Validate a numbered statute’s full title when given. Carry previously cited authority into comparisons and prefer a refreshed copy of the same article.
