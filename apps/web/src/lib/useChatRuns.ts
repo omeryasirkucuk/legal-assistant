@@ -33,6 +33,7 @@ export function useChatRuns({ onTitle, onFinished }: Callbacks) {
     if (e.type === "error") {
       return update(chatId, (p) => ({
         ...p, error: true, unavailable: !!e.data.unavailable, timedOut: !!e.data.timed_out,
+        interrupted: !!e.data.interrupted,
       }));
     }
     if (e.type === "cancelled") return update(chatId, () => null);

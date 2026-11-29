@@ -125,6 +125,32 @@ class MessageEvidence(Base):
     __table_args__ = (UniqueConstraint("message_id", "key"),)
 
 
+class AnswerRun(Base):
+    """An answer run's progress, flushed to the database so an API restart cannot lose it
+    (chat/runs.py). Deltas are not stored one by one: the text written so far is, together
+    with the step and source events, which is enough to replay the run's state."""
+
+    __tablename__ = "answer_runs"
+
+    id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), primary_key=True,
+                                          default=uuid.uuid4)
+    chat_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("chats.id", ondelete="CASCADE"), index=True)
+    message_id: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True))
+    status: Mapped[str] = mapped_column(String(16), index=True)
+    # running | done | interrupted (the API restarted mid-answer) | cancelled (the lawyer)
+    question: Mapped[str] = mapped_column(Text)
+    phase: Mapped[str | None] = mapped_column(String(40))    # the step that was last active
+    power: Mapped[str | None] = mapped_column(String(16))     # fast | balanced | deep
+    text_so_far: Mapped[str] = mapped_column(Text, default="")
+    steps: Mapped[list] = mapped_column(JSONB, default=list)  # latest state of each step
+    events: Mapped[list] = mapped_column(JSONB, default=list)  # recorded non-delta events
+    owner: Mapped[str] = mapped_column(String(64))            # the process that runs it
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now,
+                                                 onupdate=_now)   # also the heartbeat
+
+
 class LlmSpend(Base):
     """Model spend per account and purpose, independent of retained content."""
 

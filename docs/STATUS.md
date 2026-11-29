@@ -23,6 +23,9 @@ The measurements and probes below describe the October evaluation runs.
   that matches partial words, mid-word text and titles,
   deletion; today's answer count and average time in the sidebar.
 - Answers keep running when the lawyer switches chats or reloads; the chat re-attaches.
+  Since 0.16.0 a run's progress is persisted in `answer_runs`, so an API restart cannot
+  lose it either: the run replays from its saved state, and a run cut short before any
+  answer text was written is even started again by the startup sweep.
 - Answers stream branch by branch with a live step list and clock, through the atomic sub-question pipeline (see ARCHITECTURE.md), short
   answer first, detail on demand, citation chips, source drawer with full text and official
   link, admin model settings.
@@ -115,9 +118,13 @@ article with its full text ("does this article state a rule that answers the que
 6. `eval/golden` expected points were drafted without a lawyer; they need review.
 7. The local decision archive covers 2024-26 Court of Cassation practice; older rulings and
    other high courts (Danıştay, Constitutional Court) are not in it yet.
-8. Answer runs are kept in API process memory (D25): restarting the API during an answer
-   loses that answer (the question can be asked again with one click, D34); several API
-   workers would need a shared store.
+8. ~~Answer runs are kept in API process memory (D25): restarting the API during an answer
+   loses that answer~~ Resolved in 0.16.0: a run's progress is persisted in the
+   `answer_runs` table and flushed as it goes, the startup sweep marks orphaned runs
+   `interrupted` (and restarts the ones that had written no answer text yet), and a reload
+   replays the saved progress with a one-click resend. The rows carry an owner and a
+   heartbeat, so several API workers could later claim them; running several workers is
+   still untested.
 9. **Ask and Search are two separate modes**, which the user considers wrong: a lawyer should
    not have to choose. Search covers only the local decision archive (no live search, no
    statutes). Decided by the user on 2026-10-30 to merge them later, not now.

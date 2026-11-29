@@ -116,8 +116,18 @@ that branch's sub-answers are in), `final`, `title` (first turn: a generated cha
 `saved`, `error`, `cancelled`. The answer runs as a server-side task (`chat/runs.py`) that
 records its events: closing the connection (switching chats, reloading) does not stop it, and
 `GET /chats/{id}/run` replays the running answer's events from the start and follows it (204
-when nothing runs); `POST /chats/{id}/run/cancel` stops it. One run per chat; runs are kept in
-the API process's memory, so a single API process is assumed. Detail: `POST /chats/{id}/messages/{mid}/detail` streams `delta` then
+when nothing runs); `POST /chats/{id}/run/cancel` stops it. One run per chat; a run also keeps
+its progress in the `answer_runs` table (`chat/run_state.py`): the question, step and source
+events, the answer text written so far and the status are flushed at most every 2 seconds,
+always at step boundaries, and immediately when the run ends. At startup the API sweeps the
+table: a run whose process no longer exists is marked `interrupted` and — only when no answer
+text was written yet — queued again on its own; the rest replay through `GET /chats/{id}/run`
+from the table, ending with an `error` event carrying `interrupted`, so the lawyer can send
+the question again. Cancel is the only interruption: it records `cancelled` in the table and
+removes the run at once, while a lost connection or a shutdown never stops a run (the row
+stays `running` for the next process's sweep). Rows carry an owner process and a heartbeat
+and are one per run, ready to be claimed by several API workers later; each chat keeps its
+last two runs, terminal rows are dropped after a day. Detail: `POST /chats/{id}/messages/{mid}/detail` streams `delta` then
 `detail`. `GET /chats/stats/today`: answers given today, average and longest duration.
 
 ## Web UI (`apps/web/src`)

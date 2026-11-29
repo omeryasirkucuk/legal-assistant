@@ -9,6 +9,7 @@ import time
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import aclosing
+from types import SimpleNamespace
 from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, status
@@ -22,7 +23,7 @@ from legal_api.agent.power import POWERS, power_of
 from legal_api.agent.route import direct_intent
 from legal_api.agent.turn import turn_events
 from legal_api.auth import DB, CurrentUser
-from legal_api.chat import runs
+from legal_api.chat import run_state, runs
 from legal_api.chat.history_search import search_chats
 from legal_api.chat.service import (
     chat_costs,
@@ -36,7 +37,14 @@ from legal_api.chat.service import (
 )
 from legal_api.chat.titles import generate_title
 from legal_api.clock import istanbul_date
-from legal_api.db.app_models import Chat, LLMConnectionSettings, Message, MessageEvidence
+from legal_api.db.app_models import (
+    AnswerRun,
+    Chat,
+    LLMConnectionSettings,
+    Message,
+    MessageEvidence,
+    User,
+)
 from legal_api.db.file_models import StoredFile
 from legal_api.db.session import get_sessionmaker
 from legal_api.drafting.files import draft_file
@@ -289,29 +297,13 @@ def _stream(events: AsyncIterator[str]) -> StreamingResponse:
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
-@router.post("/{chat_id}/messages")
-async def ask(chat_id: uuid.UUID, body: Ask, user: CurrentUser, db: DB) -> StreamingResponse:
-    """Stores the question, starts the answer as a server-side run, and streams the run's
-    events. Closing the connection does not stop the answer; see GET /{chat_id}/run."""
-    chat = await _owned_chat(db, user, chat_id)
-    if runs.active(chat.id):
-        raise HTTPException(status.HTTP_409_CONFLICT, "an answer is already running")
-    await guard_budget(db, user)
-    await drop_unanswered(db, chat)   # no run is active, so it will never be answered
-    turns = await history(db, chat)
+async def _prepare(db, user, chat: Chat, text: str, files: list,
+                   question: Message, power_name: str | None) -> SimpleNamespace:
+    """Everything an answer needs from the database, gathered before its run starts. The
+    question message must already be stored (a re-queued run answers a stored one)."""
+    turns = await history(db, chat, before=question.created_at)
     previous = await previous_turn(db, chat)
-    text = body.content.strip()
-    files = await owned_files(db, user.id, body.file_ids)
     is_direct = not files and direct_intent(text) is not None
-    question = Message(chat_id=chat.id, role="user", content=text, meta={
-        "attachments": [{"id": str(f.id), "name": f.name, "media_type": f.media_type,
-                         "size": f.size} for f in files]} if files else {})
-    db.add(question)
-    await db.flush()
-    today = istanbul_date(question.created_at)
-    for f in files:
-        f.chat_id, f.message_id = chat.id, question.id
-    await db.commit()
     attachments = [Attachment(f.name, f.media_type, f.text,
                               await asyncio.to_thread(read_file, f) if f.media_type.startswith("image/") else None)
                    for f in files]
@@ -327,27 +319,38 @@ async def ask(chat_id: uuid.UUID, body: Ask, user: CurrentUser, db: DB) -> Strea
             attachments[:0] = [matter_context(matter, in_file),
                                *await asyncio.to_thread(matter_material, text, docs)]
     # The recorded deadlines, cited only if the question turns out to be about them.
+    today = istanbul_date(question.created_at)
     agenda = await load_agenda(db, user.id, matter, today=today)
     chat_files = await db.scalars(select(StoredFile).where(
         StoredFile.user_id == user.id, or_(StoredFile.chat_id == chat.id,
                                          StoredFile.id.in_([f.id for f in in_file])))
         .order_by(StoredFile.created_at.desc(), StoredFile.id).limit(75))
     seen_files = {f.id: f for f in [*files, *chat_files]}
-    context = await workspace_context(db, chat, list(seen_files.values()))
-    power = power_of(body.power)
+    return SimpleNamespace(
+        power=power_of(power_name), turns=turns, previous=previous, attachments=attachments,
+        agenda=agenda, context=await workspace_context(db, chat, list(seen_files.values())),
+        today=today, is_direct=is_direct, files=files, article=article_request(text) is not None,
+        llm_config=runtime_config(await db.get(LLMConnectionSettings, 1)))
+
+
+async def _launch(chat: Chat, question: Message, prepared: SimpleNamespace) -> runs.Run:
+    """Starts the question's answer as a server-side run, with a persisted answer_runs row
+    that keeps its progress across an API restart (runs.py, chat/run_state.py)."""
+    text = question.content
+    chat_pk, user_pk = chat.id, chat.user_id
     question_id = str(question.id)
-    llm_config = runtime_config(await db.get(LLMConnectionSettings, 1))
-    chat_pk, user_pk = chat.id, user.id
 
     async def load_style():
         async with get_sessionmaker()() as session:
             return await style_book(session, user_pk, text)
 
     async def work(run: runs.Run) -> None:
-        token = llm.set_runtime_config(llm_config)
+        token = llm.set_runtime_config(prepared.llm_config)
         try:
             await answer_and_save(run)
         except asyncio.CancelledError:
+            if not run.user_cancelled:
+                raise  # the API is shutting down, not the lawyer stopping the answer
             # Stopped by the lawyer: the question has no answer, so it leaves the chat too.
             async with get_sessionmaker()() as session:
                 stored = await session.get(Message, uuid.UUID(question_id))
@@ -359,17 +362,21 @@ async def ask(chat_id: uuid.UUID, body: Ask, user: CurrentUser, db: DB) -> Strea
             llm.reset_runtime_config(token)
 
     async def answer_and_save(run: runs.Run) -> None:
+        previous, power = prepared.previous, prepared.power
+        attachments, agenda = prepared.attachments, prepared.agenda
+        context, today = prepared.context, prepared.today
+        files, is_direct, article = prepared.files, prepared.is_direct, prepared.article
         started = time.monotonic()
         run.emit("question", {"id": question_id, "content": text,
                               "started_at": time.time() * 1000})
         holder: dict = {}
         usage = llm.Usage()
         # Generate a title only after analysis has accepted the first substantive request.
-        can_title = previous is None and (files or not (is_direct or article_request(text)))
+        can_title = previous is None and (files or not (is_direct or article))
         title_task = None
         first_delta = None
         try:
-            events = turn_events(text, turns, previous, holder, power=power,
+            events = turn_events(text, prepared.turns, previous, holder, power=power,
                                  attachments=attachments, agenda=agenda, usage=usage,
                                  workspace=context, style_loader=load_style, today=today)
             timeout = DEEP_ANSWER_TIMEOUT_S if power.name == "deep" else ANSWER_TIMEOUT_S
@@ -428,7 +435,55 @@ async def ask(chat_id: uuid.UUID, body: Ask, user: CurrentUser, db: DB) -> Strea
             run.emit("title", {"chat_id": str(chat_pk), "title": title})
         run.emit("saved", {"id": saved_id})
 
-    return _stream(_follow(runs.start(chat.id, work)))
+    run_id = await run_state.create(chat.id, question.id, text, prepared.power.name)
+    return runs.start(chat.id, work, run_id)
+
+
+async def requeue_answer(row: AnswerRun) -> bool:
+    """Starts a stored question's answer again after a restart cut its run short. The
+    startup sweep calls this, and only for runs that had written no answer text yet, so no
+    answer is ever paid for twice without the lawyer asking for it."""
+    async with get_sessionmaker()() as db:
+        chat = await db.get(Chat, row.chat_id)
+        question = await db.get(Message, row.message_id) if row.message_id else None
+        if (chat is None or question is None or question.chat_id != chat.id
+                or question.role != "user" or runs.active(chat.id)):
+            return False
+        user = await db.get(User, chat.user_id)
+        if user is None:
+            return False
+        try:
+            await guard_budget(db, user)
+        except HTTPException:
+            return False
+        files = await owned_files(db, user.id, [
+            uuid.UUID(a["id"]) for a in (question.meta or {}).get("attachments", [])])
+        prepared = await _prepare(db, user, chat, question.content, files, question, row.power)
+        await _launch(chat, question, prepared)
+        return True
+
+
+@router.post("/{chat_id}/messages")
+async def ask(chat_id: uuid.UUID, body: Ask, user: CurrentUser, db: DB) -> StreamingResponse:
+    """Stores the question, starts the answer as a server-side run, and streams the run's
+    events. Closing the connection does not stop the answer; see GET /{chat_id}/run."""
+    chat = await _owned_chat(db, user, chat_id)
+    if runs.active(chat.id):
+        raise HTTPException(status.HTTP_409_CONFLICT, "an answer is already running")
+    await guard_budget(db, user)
+    await drop_unanswered(db, chat)   # no run is active, so it will never be answered
+    text = body.content.strip()
+    files = await owned_files(db, user.id, body.file_ids)
+    question = Message(chat_id=chat.id, role="user", content=text, meta={
+        "attachments": [{"id": str(f.id), "name": f.name, "media_type": f.media_type,
+                         "size": f.size} for f in files]} if files else {})
+    db.add(question)
+    await db.flush()
+    for f in files:
+        f.chat_id, f.message_id = chat.id, question.id
+    await db.commit()
+    prepared = await _prepare(db, user, chat, text, files, question, body.power)
+    return _stream(_follow(await _launch(chat, question, prepared)))
 
 
 async def _follow(run: runs.Run) -> AsyncIterator[str]:
@@ -438,13 +493,31 @@ async def _follow(run: runs.Run) -> AsyncIterator[str]:
 
 @router.get("/{chat_id}/run")
 async def follow_run(chat_id: uuid.UUID, user: CurrentUser, db: DB) -> Response:
-    """Re-attaches to the chat's running answer (after switching chats or reloading):
-    replays its events from the start, then follows it. 204 when nothing is running."""
+    """Re-attaches to the chat's answer (after switching chats, reloading, or an API
+    restart): a live run is followed from its first event, and a run the restart cut
+    short is replayed from its persisted progress. 204 when there is nothing to show."""
     chat = await _owned_chat(db, user, chat_id)
     run = runs.active(chat.id)
-    if run is None:
+    if run is not None:
+        return _stream(_follow(run))
+    row = await run_state.latest(chat.id)
+    if row is None or row.status in ("done", "cancelled"):
         return Response(status_code=status.HTTP_204_NO_CONTENT)
-    return _stream(_follow(run))
+    return _stream(_replay(row))
+
+
+async def _replay(row: AnswerRun) -> AsyncIterator[str]:
+    """The persisted progress of a run the restart cut short: the recorded events, the
+    answer text written so far, and an honest 'interrupted' end so the lawyer can send
+    the question again. A cancelled run replays nothing: it was stopped on purpose."""
+    yield _sse("question", {"id": str(row.message_id), "content": row.question,
+                            "started_at": row.created_at.timestamp() * 1000})
+    for kind, data in row.events:
+        if kind != "question":
+            yield _sse(kind, data)
+    if row.text_so_far:
+        yield _sse("delta", {"text": row.text_so_far})
+    yield _sse("error", {"interrupted": True})
 
 
 @router.post("/{chat_id}/run/cancel", status_code=status.HTTP_204_NO_CONTENT)

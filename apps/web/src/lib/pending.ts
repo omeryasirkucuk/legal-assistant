@@ -17,6 +17,7 @@ export type Pending = {
   error?: boolean;
   budget?: boolean;
   timedOut?: boolean;
+  interrupted?: boolean;  // the API restarted mid-answer; the run is replayed from its saved state
   unavailable?: boolean;        // the model provider refuses calls (no credit, bad key)
 };
 

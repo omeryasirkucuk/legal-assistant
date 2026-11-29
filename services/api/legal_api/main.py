@@ -1,6 +1,7 @@
 """FastAPI application factory."""
 
 import asyncio
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -23,12 +24,15 @@ from legal_api.api import (
     search,
     settings,
 )
+from legal_api.chat import run_state, runs
 from legal_api.config import get_settings
 from legal_api.db.file_models import StoredFile
 from legal_api.db.session import get_sessionmaker
 from legal_api.embeddings import embed_query
 from legal_api.privacy.file_crypto import FileProtectionError
 from legal_api.privacy.policy import validate
+
+logger = logging.getLogger(__name__)
 
 
 @asynccontextmanager
@@ -42,10 +46,23 @@ async def lifespan(_: FastAPI):
             raise RuntimeError("run legal_api.files.encrypt before enabling protected mode")
         if any(path.is_file() for path in (config.storage_dir / "users").glob("*/*/*")):
             raise RuntimeError("reconcile remaining legacy files before enabling protected mode")
+    # Answers cut short by the restart are surfaced here, and the ones that had written
+    # no answer text yet are started again before the first request is served.
+    try:
+        await run_state.sweep(chats.requeue_answer)
+    except Exception as exc:  # noqa: BLE001 - a broken sweep cannot keep the API from serving
+        logger.error("answer run sweep failed at startup (%s)", type(exc).__name__)
     # Load the embedding model in the background so the first question doesn't pay ~7 s.
     warmup = asyncio.create_task(asyncio.to_thread(embed_query, "warmup"))
     yield
     warmup.cancel()
+    # Leaving the runs 'running' with a fresh heartbeat lets the next process's sweep
+    # interrupt (or cheap-restart) them; the questions and progress are already stored.
+    for run in runs.all_active():
+        try:
+            await runs.flush(run)
+        except Exception as exc:  # noqa: BLE001
+            logger.error("answer run flush failed at shutdown (%s)", type(exc).__name__)
 
 
 def create_app() -> FastAPI:

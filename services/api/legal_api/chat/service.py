@@ -35,11 +35,14 @@ def title_from(question: str) -> str:
     return line if len(line) <= TITLE_CHARS else line[:TITLE_CHARS - 1].rstrip() + "…"
 
 
-async def history(db: AsyncSession, chat: Chat) -> list[dict]:
+async def history(db: AsyncSession, chat: Chat, before: datetime | None = None) -> list[dict]:
     """Earlier turns as plain text: what was said, without the sources. The model sees the
-    conversation but must retrieve sources again before relying on anything in it."""
-    rows = (await db.scalars(select(Message).where(Message.chat_id == chat.id)
-                             .order_by(Message.created_at.desc())
+    conversation but must retrieve sources again before relying on anything in it. `before`
+    excludes the question being answered when it is already stored (a re-queued run)."""
+    stmt = select(Message).where(Message.chat_id == chat.id)
+    if before is not None:
+        stmt = stmt.where(Message.created_at < before)
+    rows = (await db.scalars(stmt.order_by(Message.created_at.desc())
                              .limit(HISTORY_TURNS * 2))).all()
     selected = []
     skip_question = False

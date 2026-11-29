@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.16.0 · 2026-11-29
+
+- Keep every answer run's progress in the database (`answer_runs`): the question, the step and source events, the answer text written so far, and the status are flushed at most every 2 seconds, always at step boundaries, and immediately when the run ends — so an API restart can no longer lose a question or a half-written answer. Runs are one row each with an owner process and a heartbeat, ready to be claimed by several API workers later; today one process serves them all.
+- Sweep at startup: a run whose process no longer exists is marked `interrupted` and, when it had written no answer text yet (before the writer phase), it is queued again on its own — the research cache makes that restart nearly free. A run that had already produced answer text is never restarted automatically: the chat shows the answer was cut short and offers to send the question again, so no answer is ever paid for twice without the lawyer asking for it.
+- Replay beyond process memory: `GET /chats/{id}/run` follows a live run from its events as before, and after a restart it replays the run's persisted progress — steps, sources, the text so far — ending with an honest "interrupted" status line (Turkish, in `locales/tr`). The 10-minute replay window for finished runs is gone from the database's point of view: a chat keeps the progress of its last two runs, and terminal rows are dropped after a day.
+- Cancel stays the only interruption: stopping an answer records `cancelled` in the database (never mistaken for `interrupted`) and removes the run at once; a second cancel is harmless. A closed tab, a reload, a lost connection or a shutdown never stops a run — on a graceful shutdown the run's progress is flushed and the row left for the next process's sweep, and the lawyer's own question message survives either way.
+
 ## 0.15.0 · 2026-11-29
 
 - Index the core regulations locally, so the procedural and practical backbone of everyday questions no longer depends on live recovery. About 33 instruments join the statute index alongside the 60 laws: mediation, the lawyer's minimum-fee tariff, expert evidence, adli yardım, service of process and electronic service, court and prosecution registry work, enforcement practice (the İİK regulation and the subscription-debt filing rules), supervised release and penal execution, land and condominium registry, notary, cadastral and planning practice, occupational safety and working time, citizenship, traffic, consumer contracts, data protection and more.

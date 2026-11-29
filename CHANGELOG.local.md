@@ -1,5 +1,16 @@
 # Local changelog
 
+## 0.16.0 · 2026-11-29
+
+- A DATABASE MIGRATION IS REQUIRED: the release script runs `alembic upgrade head` itself and creates the new `answer_runs` table (revision `b9d4f2a6c8e1`). No other schema or corpus change is needed.
+- THERE WILL BE A RESTART during the release. Answers in flight at that moment stop where they are: the run row is flushed and marked, and after the restart the chat shows the answer as cut short with a one-click "send the question again" — nothing is lost. A run that had produced no answer text yet is started again by the startup sweep on its own (the research cache makes that nearly free).
+- Verify without spending model credits:
+  the table exists — `sudo docker exec legal-folonto-db-1 psql -U legal -d legal -c "\d answer_runs"`;
+  the startup sweep ran — `sudo docker logs legal-folonto-api-1 --tail 50` shows the `startup sweep: ...` line;
+  no run is left `running` after a restart — with the site unused, `sudo docker compose -f deploy/compose.yml --env-file deploy/.env restart api`, then check `health`/`ready` and
+  `sudo docker exec legal-folonto-db-1 psql -U legal -d legal -t -c "select status, count(*) from answer_runs group by status;"` (a `running` row may exist only while an answer is being written).
+- Live behaviour to check by hand (costs model credits): ask a question and reload mid-answer — the answer continues from where it was; switch chats and come back — the same; stop the answer explicitly — it stops and the question disappears. Database growth is bounded: two run rows per chat, terminal rows dropped after a day.
+
 ## 0.15.0 · 2026-11-29
 
 - No database migration is required: regulations are ordinary `statute_articles` rows, stored under registry keys with an "R" prefix (`R8182`). No new tables or columns.

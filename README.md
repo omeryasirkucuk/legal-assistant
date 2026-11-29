@@ -65,6 +65,17 @@ and protected mode are never cached, and understanding and writing always run, s
 question still pays one understand and one write call. The answer trace records
 `cache: hit | miss | stale`.
 
+Answers are produced by server-side runs that do not depend on the browser connection:
+switching chats, reloading the page or losing the network never stops an answer, and the
+chat re-attaches to a running answer when it is opened again. Each run's progress is also
+kept in the database (`answer_runs`) and flushed as the answer is written, so an API
+restart cannot lose the question or the answer so far: after a restart the chat shows the
+run's saved progress and, when the answer was cut short, offers to send the question again
+with one click. A run that had written no answer text yet is started again automatically
+(the research cache makes that nearly free); one that had is never restarted on its own,
+so no answer is paid for twice without the lawyer asking for it. Stopping an answer with
+**Durdur** is the only interruption and is recorded as a deliberate stop.
+
 Generation has a 90-second limit, or 120 seconds in deep research. Live decision retrieval
 has a shared budget of 14 seconds for petitions, explicit searches and deep research, or
 8 seconds for supplemental lookup. Candidate evaluation has a separate five-second budget.

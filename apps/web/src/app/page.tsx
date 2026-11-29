@@ -458,6 +458,7 @@ export default function ChatApp() {
                       <Unanswered
                         text={pending.budget ? t("budgetReached")
                           : pending.unavailable ? t("serviceUnavailable")
+                          : pending.interrupted ? t("answerInterrupted")
                           : pending.timedOut ? t("answerTimeout") : t("streamError")}
                         onRetry={pending.budget || pending.unavailable ? undefined : () => ask(pending.question)}
                       />
