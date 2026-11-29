@@ -85,6 +85,20 @@ statements for review while preserving the answer and its citations. The final e
 `first_delta_s` when text streamed and `total_s` for the generation run. Saved answer traces
 include separate durations for statute and case-law research.
 
+The offline retrieval regression measures statute and case-law ranking against the synthetic
+questions in `eval/regression/questions.jsonl`. With the dedicated local corpus loaded and
+the multilingual-e5-small weights cached, run this from `services/api`.
+
+```bash
+HF_HUB_OFFLINE=1 uv run --locked pytest -q -s tests/test_retrieval_regression.py
+```
+
+The test uses the local `legal_regression` database on port `15433` by default. Use
+`REGRESSION_DATABASE_URL` for a different loopback database. It skips measurement when
+the local corpus is unavailable or still being indexed. Each completed run writes
+`services/api/var/regression/retrieval.json` for passage review. See
+[the retrieval quality baseline](docs/QUALITY-BASELINE.md) for setup, results and labeling.
+
 The golden evaluation uses chat routing and the application's configured models. With the
 local API database migrated and the model connection configured, run this from `services/api`.
 
@@ -102,7 +116,8 @@ selected case fails or is skipped.
 | `apps/web` | Next.js user interface |
 | `services/api` | FastAPI backend (`legal_api` package) |
 | `prompts/tr`, `playbooks/tr`, `locales/tr` | Turkish-language content (LLM instructions, case checklists, UI strings) |
-| `eval/golden` | Evaluation question set |
+| `eval/golden` | Model-backed evaluation question set |
+| `eval/regression` | Offline retrieval regression questions and reviewed targets |
 
 ## Local development
 

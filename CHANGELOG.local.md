@@ -1,5 +1,11 @@
 # Local changelog
 
+## 0.17.0 · 2026-11-29
+
+- Run the retrieval regression against the dedicated local corpus with the cached e5 model. See `docs/QUALITY-BASELINE.md` for setup and passage review.
+- The test writes its passage report under gitignored `services/api/var/regression/` and skips measurement when a populated, embedded corpus is unavailable.
+- This release changes tests, fixtures, documentation and version metadata. The production release step is skipped.
+
 ## 0.16.0 · 2026-11-29
 
 - A DATABASE MIGRATION IS REQUIRED: the release script runs `alembic upgrade head` itself and creates the new `answer_runs` table (revision `b9d4f2a6c8e1`). No other schema or corpus change is needed.

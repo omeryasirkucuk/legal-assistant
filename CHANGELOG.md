@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.17.0 · 2026-11-29
+
+- Add a 31-question offline retrieval regression for raw and law-filtered statute search, title discovery coverage, and case-law passages.
+- Record the retrieval and production warning baselines for the Folonto quality program.
+
 ## 0.16.0 · 2026-11-29
 
 - Keep every answer run's progress in the database (`answer_runs`): the question, the step and source events, the answer text written so far, and the status are flushed at most every 2 seconds, always at step boundaries, and immediately when the run ends — so an API restart can no longer lose a question or a half-written answer. Runs are one row each with an owner process and a heartbeat, ready to be claimed by several API workers later; today one process serves them all.
