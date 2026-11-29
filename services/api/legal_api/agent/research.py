@@ -263,7 +263,9 @@ async def _decision_sources(finder: SourceFinder, query: str, ask: str, u: Under
         supplemental=not (asked_for_cases or drafting or power.always_decisions),
         alternative=u.case_law_alternative,
         requirements=tuple(u.case_law_requirements),
-        include_related=not drafting)
+        include_related=not drafting,
+        issue_queries=tuple(phrase or name for name, phrase in u.issues),
+        area=u.area)
     progress("caselaw", "done", count=len(sources))
     return sources
 

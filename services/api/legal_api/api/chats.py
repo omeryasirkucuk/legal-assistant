@@ -426,7 +426,7 @@ async def _launch(chat: Chat, question: Message, prepared: SimpleNamespace) -> r
                 draft_id = str(draft.id)
                 try:
                     await draft_file(session, draft, fmt)
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001 - isolate the export from the saved draft
                     # The editable draft is committed. Download retries file creation.
                     logger.error("draft export deferred for %s (%s)", draft_id, type(exc).__name__)
         if draft_id is not None:
@@ -569,7 +569,7 @@ async def detail(chat_id: uuid.UUID, message_id: uuid.UUID, user: CurrentUser,
                         yield _sse("delta", {"text": item})
                     else:
                         segments = [{"text": s.text, "keys": list(s.keys)} for s in item]
-            except Exception as exc:
+            except Exception as exc:  # noqa: BLE001 - terminate failed SSE streams with an event
                 logger.error("detail stream failed for message %s (%s)", message_pk, type(exc).__name__)
                 yield _sse("error", {})
                 return

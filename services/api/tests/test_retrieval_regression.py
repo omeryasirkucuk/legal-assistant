@@ -40,6 +40,7 @@ def test_retrieval_fixture(questions):
         if "case_law" in q:
             target = q["case_law"]
             assert target["chambers"] and target["concepts"]
+            assert target["area"] and target["search_phrases"]
             if target.get("expected_passage_rank") is not None:
                 assert 1 <= target["expected_passage_rank"] <= 10
                 assert target["expected_passage"]["decision_id"]
@@ -84,14 +85,12 @@ def passage_record(hit: Hit, rank: int) -> dict:
 
 
 def passage_rank(passages, target):
-    expected = target.get("expected_passage")
-    if expected is None:
-        return None
-    # Compare the labeled passage across runs even if its position changes.
+    accepted = list(target.get("other_relevant_passages", ()))
+    if expected := target.get("expected_passage"):
+        accepted.append(expected)
+    identities = {(p["decision_id"], p["passage_start"]) for p in accepted}
     return next((
-        h["rank"] for h in passages
-        if (h["decision_id"], h["passage_start"])
-        == (expected["decision_id"], expected["passage_start"])
+        h["rank"] for h in passages if (h["decision_id"], h["passage_start"]) in identities
     ), None)
 
 
@@ -122,7 +121,8 @@ async def measure_question(conn, q, laws, indexed_articles):
         }
     if "case_law" in q:
         target = q["case_law"]
-        hits = await search(conn, question, limit=10)
+        hits = await search(conn, question, limit=10, area=target["area"],
+                            variants=tuple(target["search_phrases"]))
         passages = [passage_record(hit, rank) for rank, hit in enumerate(hits, 1)]
         result["case_law"] = {
             "target": target,

@@ -310,10 +310,18 @@ async def answer_events(question: str, history: list[dict] | None = None,
                                      "url": e.url})
         case_search = u.task == "search" and found.trace.get("case_law_searched", False)
         case_note = ""
-        if found.trace.get("case_law_searched") and u.task in {"drafting", "search"}:
-            instruction = "\n".join(filter(None, (instruction, _case_instruction(found.sources))))
-            if not found.trace["direct_decisions"]:
-                case_note = message("case_law", "no_direct")
+        if found.trace.get("case_law_searched"):
+            strict_case_search = u.task in {"drafting", "search"}
+            has_decisions = any(s.evidence.kind == "decision" for s in found.sources)
+            if not has_decisions:
+                found.trace["no_verified_precedent"] = True
+            if strict_case_search:
+                instruction = "\n".join(filter(None, (instruction, _case_instruction(found.sources))))
+                if not any(s.case_match == "direct" for s in found.sources) and has_decisions:
+                    case_note = message("case_law", "no_direct")
+            if not has_decisions and (strict_case_search or u.case_law_query):
+                case_note = message("case_law", "no_verified")
+            if case_note:
                 yield Event("delta", {"text": f"{case_note}\n\n"})
         written: Written | None = None
         yield step_event("write")

@@ -44,15 +44,16 @@ infrastructure as the laws, under registry keys ("R8182") that can never be mist
 numbers.
 The writer uses relevant passages from long provisions, while the source viewer retains the complete article.
 
-Statute and case-law research run concurrently. Petition drafts use one shared decision search and cite only decisions verified
-against their material facts and legal route. The screening passage includes the majority
-disposition, and the source viewer retains the full decision, including dissents. A direct match requires affirmative source support for each case condition.
-Explicit precedent searches show directly
-matching decisions first and label decisions that turn on different facts. When the reviewed
-passages do not establish a direct match, the answer says so. The existing analysis schema
-carries the query variants and conditions together in its case-law text field. Successfully
-retrieved official decisions are indexed in the local public corpus for later requests,
-including during upstream rate limits.
+Statute and case-law research run concurrently. The local case-law search fuses the main
+precedent query, its alternative and the issue phrases from the analysis. It gives the
+deciding court's reasoning, disposition, relevant chambers and more recent cases bounded
+ranking weight. Ranking uses PostgreSQL and local embeddings. Screening retains the
+majority disposition, and the source viewer retains the full decision, including dissents.
+Petition drafts cite decisions verified against each material fact and legal route.
+Explicit precedent searches show direct matches first and label decisions that turn on
+different facts. When a requested precedent cannot be verified, the answer displays a
+dedicated notice and records the gap in its trace. Successfully retrieved official
+decisions are indexed in the local public corpus for later requests.
 
 Research results are cached for independently asked questions. A repeated question skips
 statute search, candidate screening, live recovery and case-law search: the stored result is

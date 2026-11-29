@@ -132,6 +132,7 @@ async def test_draft_research_runs_one_case_pass_alongside_statutes(monkeypatch)
     assert calls[0][1]["requirements"] == ("hiç ödeme yok",)
     assert calls[0][1]["alternative"] == "kira bedeli"
     assert calls[0][1]["include_related"] is False
+    assert calls[0][1]["issue_queries"] == ("ödeme emrine itiraz",) * 4
     assert result.trace["direct_decisions"] == 0
     assert result.trace["case_law_searched"] is True
 
@@ -154,8 +155,10 @@ async def test_local_decision_survives_a_live_rate_limit(monkeypatch):
         async def search(self, query, *, size):
             raise SourceBlocked("rate limited")
 
-    async def archived(_conn, query, _excerpt_query):
-        assert "kira bedeli" in query
+    async def archived(_conn, query, _excerpt_query, *, variants, area):
+        assert query == "kira borcu"
+        assert variants == ("kira bedeli",)
+        assert area == "other"
         return [case_law.Passage("local passage", "local full text", live=Decision(
             ref("archive"), "local full text"))]
 
@@ -181,3 +184,20 @@ def test_decision_passage_keeps_majority_disposition_and_excludes_dissent():
     excerpt = case_law._closest_passage(text, "itiraz ödeme tahliye")
     assert "bozulmasına karar verildi" in excerpt
     assert "tahliye gerekir" not in excerpt
+
+
+def test_excerpt_prefers_court_reasoning_over_same_terms_in_lower_court():
+    text = (
+        "I. DAVA\nDavacı dilekçesini sundu.\n\n"
+        "III. İLK DERECE MAHKEMESİ KARARI\nKira ihtarı geçerlidir. "
+        + "Alt derece mahkemesi uyuşmazlığı değerlendirdi. " * 28
+        + "\n\nV. TEMYİZ\nA. Temyiz Sebepleri\nDavalı vekili karara itiraz etti. "
+        + "Tarafın itirazı incelendi. " * 52
+        + "\n\nB. Değerlendirme ve Gerekçe\nSomut olayda kira ihtarı geçersizdir. "
+        + "Dairece dosya değerlendirilmiştir. " * 34
+        + "\n\nVI. KARAR\nHükmün bozulmasına karar verildi."
+    )
+
+    excerpt = case_law._closest_passage(text, "kira ihtarı")
+    assert "Somut olayda kira ihtarı geçersizdir" in excerpt
+    assert "Hükmün bozulmasına karar verildi" in excerpt

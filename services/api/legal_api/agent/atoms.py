@@ -10,6 +10,7 @@ from __future__ import annotations
 import asyncio
 import re
 from dataclasses import dataclass, field
+from typing import ClassVar
 
 from legal_api import llm
 from legal_api.agent.decompose import Atom
@@ -80,7 +81,7 @@ _WIRE = re.compile(rf"\s*(?:{_QUOTE_TAG.pattern}|{_MARKER.pattern})")
 class CitationStream:
     """Render prose deltas while the provider's quote and reference tags stay private."""
 
-    _tags = {"<quote": "</quote>", "[[": "]]"}
+    _tags: ClassVar[dict[str, str]] = {"<quote": "</quote>", "[[": "]]"}
 
     def __init__(self) -> None:
         self.pending = ""

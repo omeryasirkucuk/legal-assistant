@@ -421,3 +421,33 @@ async def test_followup_uses_refreshed_article_and_retains_other_prior_provision
                                           prior_sources=[Source(e, e.text) for e in (old, other)]):
         pass
     assert holder["result"].trace["prior_authorities_retained"] == 1
+
+
+async def test_precedent_gap_is_streamed_and_saved_without_decision_evidence(monkeypatch):
+    from legal_api.agent.research import Research
+    from legal_api.agent.understand import Understanding
+
+    async def understand(*_args, **_kwargs):
+        return Understanding(task="search", case_law_query="kira tahliye")
+
+    async def research(*_args, **_kwargs):
+        return Research(trace={"case_law_searched": True, "direct_decisions": 0})
+
+    def write(*_args, **_kwargs):
+        pytest.fail("A precedent search with no decision evidence should skip the writer")
+
+    monkeypatch.setattr(pipeline, "understand", understand)
+    monkeypatch.setattr(pipeline, "research", research)
+    monkeypatch.setattr(pipeline, "write", write)
+    holder = {}
+    events = [event async for event in pipeline.answer_events(
+        "Kira tahliyesi hakkında Yargıtay kararı bul.", result=holder,
+    )]
+
+    note = "Bu noktada bir emsal doğrulayamadım."
+    assert any(event.type == "delta" and note in event.data["text"] for event in events)
+    assert all(event.type != "evidence" for event in events)
+    result = holder["result"]
+    assert result.text == note
+    assert result.trace["no_verified_precedent"] is True
+    assert result.written.flagged == []

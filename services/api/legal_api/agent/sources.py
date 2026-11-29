@@ -104,14 +104,16 @@ class SourceFinder:
     async def decisions_for(self, query: str, ask: str, usage: llm.Usage, keep: int = 2,
                             live_limit: int = 4, precedents: bool = False, *,
                             supplemental: bool = False, alternative: str = "",
-                            requirements: tuple[str, ...] = (), include_related: bool = True
+                            requirements: tuple[str, ...] = (), include_related: bool = True,
+                            issue_queries: tuple[str, ...] = (), area: str = "other"
                             ) -> list[Source]:
         """Decision passages that answer `ask`, from the local archive and live search."""
         async with self._db.acquire() as conn:
             passages = await case_passages(conn, self._decisions, query, ask, usage, keep,
                                            live_limit, precedents, supplemental=supplemental,
                                            alternative=alternative, requirements=requirements,
-                                           include_related=include_related)
+                                           include_related=include_related,
+                                           issue_queries=issue_queries, area=area)
         sources = []
         for p in passages:
             if p.live is not None:

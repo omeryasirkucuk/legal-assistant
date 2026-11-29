@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.18.0 · 2026-11-29
+
+- Fuse local case-law searches for the precedent query, its alternative and issue phrases. Prefer the deciding court's reasoning and disposition, with bounded chamber and recency weights.
+- Show a dedicated notice when requested precedent cannot be verified and record the result in the answer trace.
+- Compare ranked case-law passages against the offline baseline.
+
 ## 0.17.0 · 2026-11-29
 
 - Add a 31-question offline retrieval regression for raw and law-filtered statute search, title discovery coverage, and case-law passages.

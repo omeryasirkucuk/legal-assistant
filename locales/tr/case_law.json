@@ -1,4 +1,5 @@
 {
+  "no_verified": "Bu noktada bir emsal doğrulayamadım.",
   "no_direct": "İncelenen karar pasajlarında, aranan koşulların tümünü karşılayan bir emsal doğrulanamadı.",
   "direct": "Doğrudan emsaller",
   "related": "Farklı olgulu ilgili kararlar",

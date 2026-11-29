@@ -107,14 +107,16 @@ article with its full text ("does this article state a rule that answers the que
 2. **Case law coverage is bounded by the archive.** The local archive holds about 52,000
    Court of Cassation decisions from 2024-26 across every civil and criminal chamber, which
    answers everyday-practice questions locally; rarer questions still fall back to live
-   search (D23), which finds decisions on point only sometimes. Decision passages are used
-   when a sub-question asks for practice.
+   search (D23), which finds decisions on point only sometimes. The offline quality set
+   found supporting passages for the likit alacak and wage-reduction questions. The available
+   passages for the two specific tenancy questions establish adjacent issues. See
+   [the before-and-after evaluation](QUALITY-BASELINE.md#paket-1-sonrası).
 3. **Successor picking for repealed-law references** is a majority vote and can still miss
    (the 30-day period was missing in one of the last runs).
 4. The earlier pipeline's gist lines (dropped side details, repeated case names) no longer
    apply to chat answers (D26).
 5. **Latency** 10-40 s per question (median 16 s on the golden set, D26); live decision search adds a few seconds per sub-question
-   that asks for case law (one request per second to the service).
+   that asks for case law (one request every two seconds per host).
 6. `eval/golden` expected points were drafted without a lawyer; they need review.
 7. The local decision archive covers 2024-26 Court of Cassation practice; older rulings and
    other high courts (Danıştay, Constitutional Court) are not in it yet.

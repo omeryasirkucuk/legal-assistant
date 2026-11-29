@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import re
 from dataclasses import dataclass, replace
 from itertools import zip_longest
 from typing import Literal
@@ -12,10 +11,11 @@ from typing import Literal
 import asyncpg
 
 from legal_api import decisions, llm
-from legal_api.corpus.chunking import chunk_text
+from legal_api.corpus.chunking import chunk_text, majority_text, section_weights
 from legal_api.corpus.ingest import cache_decisions
 from legal_api.corpus.records import from_bedesten
 from legal_api.grounding.normalize import tr_fold
+from legal_api.retrieval.hybrid import query_terms
 from legal_api.retrieval.hybrid import search as search_local
 from legal_api.sources.bedesten_decisions import BedestenDecisions
 from legal_api.sources.gateway import SourceBlocked, SourceError
@@ -36,11 +36,6 @@ RELEVANT = 0.72
 HOLDING_MIN = 0.80
 DIRECT_MIN = 0.75
 CONDITION_MIN = 0.85
-DISSENT_HEADING = re.compile(
-    r"^[ \t]*(?:karşı[ \t]+(?:oy|görüş)(?:[ \t]+(?:yazısı|gerekçesi))?"
-    r"|muhalefet[ \t]+şerhi|ayrışık[ \t]+oy)[ \t]*(?:[:.]|$)",
-    re.IGNORECASE | re.MULTILINE,
-)
 Match = Literal["direct", "related"]
 
 HOLDING = ("Does the passage include the deciding court's own legal reasoning or disposition "
@@ -76,40 +71,43 @@ class Passage:
         return (tr_fold(chamber), case, decision) if case and decision else (source,)
 
 
-async def _local(conn: asyncpg.Connection, query: str, excerpt_query: str) -> list[Passage]:
+async def _local(conn: asyncpg.Connection, query: str, excerpt_query: str, *,
+                 variants: tuple[str, ...], area: str) -> list[Passage]:
     if not await conn.fetchval("SELECT EXISTS (SELECT 1 FROM corpus_decisions)"):
         return []
-    hits = await search_local(conn, query, limit=LOCAL_CANDIDATES)
+    hits = await search_local(conn, query, limit=LOCAL_CANDIDATES, variants=variants, area=area)
     texts = {r["id"]: r["text"] for r in await conn.fetch(
         "SELECT id, text FROM corpus_decisions WHERE id = ANY($1::text[])",
         [h.decision_id for h in hits])}
-    return [Passage(_closest_passage(texts[h.decision_id], excerpt_query), texts[h.decision_id], local={
+    return [Passage(
+        _closest_passage(texts[h.decision_id], excerpt_query, preferred_start=h.passage_start),
+        texts[h.decision_id], local={
         "source_id": h.decision_id, "chamber": h.chamber, "case_no": h.case_no,
         "decision_no": h.decision_no, "decision_date": h.decision_date, "url": h.url})
         for h in hits if h.decision_id in texts]
 
 
-def _terms(text: str) -> set[str]:
-    return {word[:5] for word in re.findall(r"[^\W_]+", tr_fold(text))
-            if len(word) >= 3 or word.isdigit()}
-
-
-def _closest_passage(text: str, ask: str) -> str:
+def _closest_passage(text: str, ask: str, *, preferred_start: int | None = None) -> str:
     """Keep relevant facts and the deciding court's disposition, in source order."""
-    dissent = DISSENT_HEADING.search(text)
-    majority = text[:dissent.start()].rstrip() if dissent else text
-    chunks = [c.text for c in chunk_text(majority)] or [majority]
-    terms = _terms(ask)
-    overlaps = [terms & _terms(chunk) for chunk in chunks]
+    majority = majority_text(text)
+    chunks = chunk_text(majority)
+    if not chunks:
+        return majority
+    terms = query_terms(ask)
+    overlaps = [terms & query_terms(chunk.text) for chunk in chunks]
+    sections = section_weights(majority, chunks)
     selected = {len(chunks) - 1}
-    covered = overlaps[-1].copy()
+    selected.update(i for i, chunk in enumerate(chunks) if chunk.start == preferred_start)
+    covered = set().union(*(overlaps[index] for index in selected))
     while len(selected) < min(3, len(chunks)):
         remaining = (index for index in range(len(chunks)) if index not in selected)
         best = max(remaining, key=lambda index: (
-            len(overlaps[index] - covered), len(overlaps[index]), index))
+            len(overlaps[index] - covered) + sections[index] * 6,
+            len(overlaps[index]), index,
+        ))
         selected.add(best)
         covered.update(overlaps[best])
-    return "\n\n[…]\n\n".join(chunks[index] for index in sorted(selected))
+    return "\n\n[…]\n\n".join(chunks[index].text for index in sorted(selected))
 
 
 async def _live(source: BedestenDecisions, query: str, ask: str,
@@ -196,15 +194,17 @@ async def case_passages(conn: asyncpg.Connection, source: BedestenDecisions, que
                         ask: str, usage: llm.Usage, keep: int = KEEP,
                         live_limit: int = LIVE_DECISIONS, precedents: bool = False, *,
                         supplemental: bool = False, alternative: str = "",
-                        requirements: tuple[str, ...] = (), include_related: bool = True
+                        requirements: tuple[str, ...] = (), include_related: bool = True,
+                        issue_queries: tuple[str, ...] = (), area: str = "other"
                         ) -> list[Passage]:
     """Check a shared candidate pool, prioritising decisions that satisfy every condition."""
-    excerpt_query = " ".join((query, alternative, *requirements))
+    excerpt_query = " ".join((query, alternative, *requirements, *issue_queries))
 
     async def local() -> list[Passage]:
         try:
             async with asyncio.timeout(LOCAL_BUDGET_S):
-                return await _local(conn, f"{query} {alternative}".strip(), excerpt_query)
+                return await _local(conn, query, excerpt_query,
+                                    variants=(alternative, *issue_queries), area=area)
         except TimeoutError:
             return []
 

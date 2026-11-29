@@ -52,7 +52,7 @@ def cache_key(question: str, power: Power) -> str:
     whitespace squeezed. The conversation is not part of it; only independent new
     questions are cached at all."""
     words = re.findall(r"\w+", tr_fold(question), flags=re.UNICODE)
-    return sha256(f"{power.name}|{' '.join(words)}".encode()).hexdigest()
+    return sha256(f"retrieval-v2|{power.name}|{' '.join(words)}".encode()).hexdigest()
 
 
 def _local_status(hit) -> str:

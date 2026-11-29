@@ -49,6 +49,12 @@ code, comments and docs are English.
 | `users`, `chats`, `messages`, `message_evidence` | Accounts, conversations, answers (`messages.meta.answer` holds the structured answer, `meta.detail` the cached detail section, `meta.cost_usd` the spend) and every source an answer used, so citations stay viewable later. |
 | `llm_connection_settings` | Admin-managed provider endpoint, encrypted key and model ids. |
 
+Case-law ranking fuses bounded query variants against Turkish full text and local e5 vectors.
+It uses chamber and recency weights, then selects passages in context of section headings and
+majority reasoning. The decision evidence retains its original offsets and whole document.
+When research returns no decision evidence, `no_verified_precedent` records that result.
+
+
 ## Answer pipeline
 
 The chat answers through `agent/pipeline.py` (understand -> research -> write). The earlier

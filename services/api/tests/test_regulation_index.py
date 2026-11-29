@@ -11,8 +11,7 @@ import pytest
 from legal_api.agent.sources import SourceFinder
 from legal_api.corpus import statutes as corpus_statutes
 from legal_api.corpus.ingest import asyncpg_dsn
-from legal_api.corpus.statutes import (CORE_LAWS, CORE_REGULATIONS, regulation_key,
-                                       split_articles)
+from legal_api.corpus.statutes import CORE_LAWS, CORE_REGULATIONS, regulation_key, split_articles
 from legal_api.grounding.evidence import EvidenceLedger, article_citation
 from legal_api.retrieval.statutes import StatuteHit, get_article, indexed_laws, law_number_of
 from legal_api.sources.types import Article, StatuteRef

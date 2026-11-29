@@ -127,3 +127,36 @@ Bu paket için canlı release çalıştırılmaz. Ölçüm sırasında `/api/hea
 ve `/api/ready` HTTP 200 ve `status=ok`, `/login` HTTP 200 döndü.
 VM kök diski 48 GiB toplam, 19 GiB kullanım ve 30 GiB boş alan gösterdi.
 11 GiB RAM’in 9,5 GiB’ı kullanılabilirdi.
+
+## Paket 1 sonrası
+
+v0.18.0, aynı 52.123 karar ve 272.348 pasaj üzerinde denendi. Yerel arama
+ana sorguyu ve el ile yazılmış mesele ifadelerini kullandı. Bu ifadeler,
+analiz aşamasının ürettiği arama planını çevrimdışı olarak temsil eder.
+Aynı pasaj ölçütü kullanıldı ve önceden etiketlenen ilk pasaja ek olarak
+açıkça ilgili bulunan diğer pasajlar da kimlik ve ofsetleriyle kaydedildi.
+
+| Vaka | v0.17.0 ilk ilgili sıra | v0.18.0 ilk ilgili sıra | Gözlem |
+|---|---:|---:|---|
+| q23 · Likit alacak | 1 | 2 | 6. HD, E. 2023/2845, K. 2024/5199, fatura alacağının hangi nedenle likit sayıldığını açıklıyor. İlk sıradaki pasaj ölçütü açıklıyor ve somut dosya uygulamasını sonraki pasajlara bırakıyor. |
+| q24 · On yıllık uzama | — | — | Zayıf adaylar elendi ve bir pasaj kaldı. 3. HD'nin E. 2024/2446, K. 2025/1440 kararı TBK 347'yi aktarıyor. İncelenen uyuşmazlık ihtiyaç nedeniyle tahliyede sözleşmedeki ihbar şartına ilişkin. |
+| q25 · Ücret indirimi | 1 | 1 | HGK'nın ücret indirimi ve yazılı kabul açıklaması ilk sırada kaldı. 9. HD, E. 2024/12789, K. 2025/63 de ücret farkı ve görev değişikliği yönünden ilgili bir karşılaştırma sağladı. |
+| q26 · Konut ihtiyacı | — | — | İlk derece özeti yerine Yargıtay bölümü öne çıktı. Yakın kararlar dava açma süresine ve işyeri ihtiyacına ilişkindi. |
+
+İlk 5 ve ilk 10 isabeti dört vakanın tamamında **2/4 → 2/4**.
+Korpusta uygun pasajı doğrulanan iki vakanın ilk 5 isabeti **2/2 → 2/2**.
+Bu iki vakalık örneklem %80 hedefinin geneline ilişkin bir tahmine yetmez.
+İlk 1 isabeti **2/4 → 1/4**. Ham ve filtreli mevzuat sonuçları aynı kaldı.
+
+İki kira vakası için ilk 10 dışında da ek FTS ifadeleri ve 3. HD, 6. HD
+ile Hukuk Genel Kurulu metinlerinde desen taraması kullanıldı. On yıllık
+uzama desenini iki karar karşıladı. Bunlardan biri sözleşmesel ihbar
+şartına, diğeri çatılı işyeri uyuşmazlığına ilişkindi. Konut ihtiyacı
+için geniş tarama 77 karar döndürdü. İncelenen ilgili sonuçlar arasında
+konut ihtiyacının gerçek, samimi ve zorunlu olup olmadığına ilişkin
+somut Yargıtay değerlendirmesi doğrulanamadı.
+
+Kapsam sınırında cevap akışı, boş karar kanıtı için
+`no_verified_precedent` bilgisini ve yerelleştirilmiş uyarıyı üretir.
+Model sağlayıcı harcaması 0 USD. Çevrimdışı 297 test ve depo genelinde
+Ruff kontrolü geçti.

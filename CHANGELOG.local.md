@@ -1,5 +1,11 @@
 # Local changelog
 
+## 0.18.0 · 2026-11-29
+
+- Rebuild the API and web with the normal release script. This release requires no database migration or corpus rebuild.
+- The updated research cache key makes the first request for a previously cached question recompute its sources.
+- See `docs/QUALITY-BASELINE.md` for the before-and-after evaluation. Case-law ranking and the fallback have offline coverage.
+
 ## 0.17.0 · 2026-11-29
 
 - Run the retrieval regression against the dedicated local corpus with the cached e5 model. See `docs/QUALITY-BASELINE.md` for setup and passage review.
