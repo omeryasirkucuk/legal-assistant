@@ -25,6 +25,11 @@ from legal_api.db.app_models import AnswerRun
 from legal_api.db.session import get_sessionmaker
 
 logger = logging.getLogger(__name__)
+# Uvicorn configures only its own loggers, so an app logger's INFO would reach no
+# handler: give the sweep's startup line a console handler of its own.
+logger.addHandler(logging.StreamHandler())
+logger.setLevel(logging.INFO)
+logger.propagate = False
 
 # This process's identity, written on every row it owns; the heartbeat is updated_at.
 OWNER = f"{socket.gethostname()}:{os.getpid()}:{uuid.uuid4().hex[:8]}"
