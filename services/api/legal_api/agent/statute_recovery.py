@@ -23,6 +23,7 @@ from legal_api.prompts import prompt
 from legal_api.retrieval.statutes import StatuteHit
 from legal_api.sources.bedesten_statutes import parse_article_label
 from legal_api.sources.gateway import SourceError
+from legal_api.sources.gazette import is_gazette_ref
 from legal_api.sources.types import Article, StatuteRef
 from legal_api.workspace.public import official_url, public_query
 
@@ -73,13 +74,16 @@ class Provision:
             self.statute, f"live:{self.statute.statute_id}:{self.article.label}",
             self.article.label, self.article.text, None, self.statute.url,
         ))
-        return Source(evidence, article_document(self.hit(0)),
-                      source_status="Official consolidated edition (live source)")
+        status = (f"Official Gazette first publication (issue {self.statute.gazette_no})"
+                  if is_gazette_ref(self.statute) else "Official consolidated edition (live source)")
+        return Source(evidence, article_document(self.hit(0)), source_status=status)
 
 
 def _official_ref(ref: StatuteRef) -> bool:
     if not (ref.statute_id and ref.title and official_url(ref.url)):
         return False
+    if is_gazette_ref(ref):
+        return True
     url = urlsplit(ref.url)
     return ((url.hostname or "").removeprefix("www.") == "mevzuat.gov.tr"
             and url.path.lower() == "/mevzuat"
@@ -87,7 +91,10 @@ def _official_ref(ref: StatuteRef) -> bool:
 
 
 async def _read(finder: SourceFinder, ref: StatuteRef) -> list[Provision]:
-    text = await finder.live_statutes.statute_text(ref)
+    if is_gazette_ref(ref):
+        text = await finder.gazette_text(ref)
+    else:
+        text = await finder.live_statutes.statute_text(ref)
     if len(text) > MAX_STATUTE_CHARS:
         return []
     return [Provision(ref, article) for article in await asyncio.to_thread(split_articles, text)]
@@ -116,19 +123,32 @@ def _lookup_key(law: str) -> str:
 
 def _can_search(law: str, blocked_numbers: set[str]) -> bool:
     number, title = _number_and_title(law)
-    return number not in blocked_numbers if number else bool(_public_title(title))
+    return number not in blocked_numbers if number else (
+        len(title) <= 500 and len(_title_words(title)) >= 2
+    )
 
 
 async def _named(finder: SourceFinder, law: str) -> list[Provision]:
+    number, title = _number_and_title(law)
+    registered = await finder.registry_instrument(title, number)
+    publication = registered if registered and is_gazette_ref(registered) else None
     try:
-        number, title = _number_and_title(law)
+        if (registered and publication is None and _official_ref(registered)
+                and (provisions := await _read(finder, registered))):
+            return provisions
+    except (SourceError, ValueError):
+        pass
+    if publication and publication.kind == "KANUN" and not number:
+        number = publication.number
+    official_title = publication.title if publication and _official_ref(publication) else ""
+    try:
         if number:
             _, refs = await finder.live_statutes.search(number=number, size=5)
             expected = _title_words(title)
             ref = next((r for r in refs if r.number == number and _official_ref(r)
                         and (_title_words(r.title) == expected if expected else r.kind == "KANUN")),
                        None)
-        elif safe := _public_title(title):
+        elif safe := official_title or _public_title(title):
             expected = _title_words(title)
             ref = None
             # Prefer official title lookup. The sanitized form may omit words from longer
@@ -140,11 +160,16 @@ async def _named(finder: SourceFinder, law: str) -> list[Provision]:
                 if ref is not None:
                     break
         else:
-            return []
-        if ref is not None:
-            return await _read(finder, ref)
+            ref = None
+        if ref is not None and (provisions := await _read(finder, ref)):
+            return provisions
     except (SourceError, ValueError):
         pass
+    if publication and _official_ref(publication):
+        try:
+            return await _read(finder, publication)
+        except (SourceError, ValueError):
+            pass
     return []
 
 
@@ -300,7 +325,8 @@ def keep_recovered_laws(provisions: list[Provision]) -> None:
         return
     numbers = list(dict.fromkeys(
         provision.statute.number for provision in provisions
-        if provision.statute.kind == "KANUN" and LAW_NUMBER.fullmatch(provision.statute.number)))
+        if provision.statute.kind == "KANUN" and LAW_NUMBER.fullmatch(provision.statute.number)
+        and not is_gazette_ref(provision.statute)))
     for number in numbers[:MAX_PERSISTED]:
         task = asyncio.create_task(persist_law(number))
         _persist_tasks.add(task)

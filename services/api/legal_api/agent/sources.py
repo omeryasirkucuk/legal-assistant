@@ -14,10 +14,12 @@ import asyncpg
 from legal_api import llm
 from legal_api.agent.case_law import Match, case_passages
 from legal_api.grounding.evidence import Evidence, EvidenceLedger
+from legal_api.retrieval.instruments import find_instrument
 from legal_api.retrieval.statutes import StatuteHit, get_article, neighbours, search_statutes
 from legal_api.sources.bedesten_decisions import BedestenDecisions
 from legal_api.sources.bedesten_statutes import BedestenStatutes
 from legal_api.sources.gateway import Gateway, SourceError
+from legal_api.sources.gazette import first_publication
 from legal_api.sources.types import Article, StatuteRef
 
 SEARCHED_ARTICLES = 4
@@ -50,6 +52,7 @@ class SourceFinder:
     def __init__(self, ledger: EvidenceLedger, db: asyncpg.Pool, gateway: Gateway):
         self.ledger = ledger
         self._db = db
+        self._gateway = gateway
         self.live_statutes = BedestenStatutes(gateway)
         self._decisions = BedestenDecisions(gateway)
 
@@ -73,6 +76,13 @@ class SourceFinder:
                         f"the law it names was repealed).\n{document}")
         return Source(evidence, document,
                       source_status=f"Local official edition fetched {hit.fetched_at.date()}")
+
+    async def registry_instrument(self, title: str, number: str = "") -> StatuteRef | None:
+        async with self._db.acquire() as conn:
+            return await find_instrument(conn, title, number)
+
+    async def gazette_text(self, ref: StatuteRef) -> str:
+        return await first_publication(self._gateway, ref)
 
     async def article(self, law: str, label: str) -> Source | None:
         """One named article: from the local index, else live from the official service."""

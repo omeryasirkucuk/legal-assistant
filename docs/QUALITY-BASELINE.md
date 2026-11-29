@@ -160,3 +160,34 @@ Kapsam sınırında cevap akışı, boş karar kanıtı için
 `no_verified_precedent` bilgisini ve yerelleştirilmiş uyarıyı üretir.
 Model sağlayıcı harcaması 0 USD. Çevrimdışı 297 test ve depo genelinde
 Ruff kontrolü geçti.
+
+## Paket 2 sonrası
+
+Bedesten'in resmî tür listesi 12 tür döndürdü. Tür bazında
+`searchDocuments` sorgusunda en çok 20 kayıt geliyor. Tam tarama
+mevzuat numarasına göre artan sırada ilerliyor. Günlük arama kayıt
+tarihinden geriye doğru kısa bir pencereyi tekrar tarıyor.
+[UYAP Mevzuat ve İçtihat Programı](https://mevzuat.adalet.gov.tr/)
+
+İlk Bedesten ölçümünde 20.861 kayıt görünüyordu ve en yeni kayıt tarihi
+17 Eylül 2026 idi. Resmî Gazete arşivi bu tarihten sonraki yayımları
+başlık dizinine ekledi. Dizin, konsolide kayıt bulunamadığında yayımlanan
+belgenin başlığını ve varsa kanun numarasını doğrular. Bu kaynağın
+atıfları «Resmî Gazete, ilk yayım» etiketi taşır.
+[28 Kasım 2026 fihristi](https://www.resmigazete.gov.tr/eskiler/2026/11/20261128.htm)
+
+Yerel doğrulama 6.455 Bedesten kaydı ve 498 Resmî Gazete başlığı içerdi.
+Konsolide corpus dışındaki dört hedefin tamamı başlıktan çözüldü ve
+canlı, ücretsiz kaynakla hedef maddeye ulaşıldı.
+
+| Vaka | Yerelde bulunan kimlik | Hedef |
+|---|---|---|
+| q22 · Mal alımı | R12917 | Madde 4 |
+| q27 · Maden | 3213 | Madde 7 |
+| q28 · Afet sonrası hak sahipliği | 7269 | Madde 29 |
+| q31 · Yapı denetimi | 4708 | Madde 2 |
+| 28 Kasım ilk yayım kontrolü | 7598, RG 33444 | Madde 1 |
+
+Yerel örnekte dizin ve tablo toplamı 4.680 kB. Çevrimdışı 303 test ve
+depo genelinde Ruff kontrolü geçti. Kaynak doğrulaması sırasında model
+sağlayıcı çağrısı yapılmadı.

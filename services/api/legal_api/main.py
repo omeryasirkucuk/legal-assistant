@@ -26,6 +26,7 @@ from legal_api.api import (
 )
 from legal_api.chat import run_state, runs
 from legal_api.config import get_settings
+from legal_api.corpus.instrument_registry import registry_delta_loop
 from legal_api.db.file_models import StoredFile
 from legal_api.db.session import get_sessionmaker
 from legal_api.embeddings import embed_query
@@ -54,8 +55,14 @@ async def lifespan(_: FastAPI):
         logger.error("answer run sweep failed at startup (%s)", type(exc).__name__)
     # Load the embedding model in the background so the first question doesn't pay ~7 s.
     warmup = asyncio.create_task(asyncio.to_thread(embed_query, "warmup"))
-    yield
-    warmup.cancel()
+    registry = asyncio.create_task(registry_delta_loop()) if not config.protected_data else None
+    try:
+        yield
+    finally:
+        warmup.cancel()
+        if registry is not None:
+            registry.cancel()
+            await asyncio.gather(registry, return_exceptions=True)
     # Leaving the runs 'running' with a fresh heartbeat lets the next process's sweep
     # interrupt (or cheap-restart) them; the questions and progress are already stored.
     for run in runs.all_active():

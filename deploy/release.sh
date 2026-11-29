@@ -94,6 +94,8 @@ fi
 "${compose[@]}" build --builder default
 "${compose[@]}" up -d --wait db
 "${compose[@]}" run --rm api alembic upgrade head
+# Load only public titles. Checkpoints survive interruption and the old API keeps serving.
+"${compose[@]}" run --rm api python -m legal_api.corpus.instrument_registry
 "${compose[@]}" up -d --wait
 probe --retry 12 --retry-delay 5 --retry-connrefused \
     -H 'Host: legal.folonto.com' http://127.0.0.1:3100/api/health

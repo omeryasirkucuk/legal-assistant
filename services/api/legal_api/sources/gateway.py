@@ -26,7 +26,13 @@ MIN_INTERVAL_S = 1.0
 # Hosts that asked for more room: the decision service answered HTTP 429 to a search followed
 # by four fetches at one per second, which put it on cooldown and left answers without case
 # law for two minutes (the same question found two decisions in one run and none in the next).
-HOST_INTERVAL_S = {"bedesten.adalet.gov.tr": 2.0}
+HOST_INTERVAL_S = {
+    "bedesten.adalet.gov.tr": 2.0,
+    "mevzuat.gov.tr": 2.0,
+    "www.mevzuat.gov.tr": 2.0,
+    "resmigazete.gov.tr": 2.0,
+    "www.resmigazete.gov.tr": 2.0,
+}
 COOLDOWN_S = 120.0
 TIMEOUT = httpx.Timeout(30.0, connect=10.0)
 

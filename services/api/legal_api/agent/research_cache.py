@@ -52,7 +52,7 @@ def cache_key(question: str, power: Power) -> str:
     whitespace squeezed. The conversation is not part of it; only independent new
     questions are cached at all."""
     words = re.findall(r"\w+", tr_fold(question), flags=re.UNICODE)
-    return sha256(f"retrieval-v2|{power.name}|{' '.join(words)}".encode()).hexdigest()
+    return sha256(f"retrieval-v3|{power.name}|{' '.join(words)}".encode()).hexdigest()
 
 
 def _local_status(hit) -> str:
@@ -80,7 +80,14 @@ async def research(db: asyncpg.Pool, finder: SourceFinder, question: str, u: Und
                                        key)
                 return Research(sources, {**json.loads(row["trace"]), "cache": "hit"})
         found = await run_research(db, finder, question, u, usage, progress, power)
-        await _store(db, finder, key, found, settings)
+        pending_titles = (found.trace.get("local_coverage_gaps")
+                          and found.trace.get("official_statute_recovery")
+                          in {"no_verified_provisions", "partial"})
+        first_publication = any((finder.ledger.identity(s.evidence) or "").startswith(
+            _LIVE_SOURCE + "gazette:",
+        ) for s in found.sources)
+        if not pending_titles and not first_publication:
+            await _store(db, finder, key, found, settings)
         found.trace["cache"] = "stale" if row is not None else "miss"
         return found
 

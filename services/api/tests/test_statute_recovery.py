@@ -54,7 +54,11 @@ class Official:
 
 
 def _finder(adapter):
-    finder = SourceFinder(EvidenceLedger(), None, None)
+    class Finder(SourceFinder):
+        async def registry_instrument(self, _title, _number=""):
+            return None
+
+    finder = Finder(EvidenceLedger(), None, None)
     finder.live_statutes = adapter
     return finder
 
@@ -398,3 +402,56 @@ async def test_research_keeps_recovered_laws(monkeypatch):
         llm.Usage(), lambda *_args, **_kwargs: None, research.POWERS["balanced"])
     assert kept == ["4982"]
     assert found.trace["live_statutes"] == ["4982/11"]
+
+
+async def test_named_and_planned_instruments_use_local_registry_before_public_search(monkeypatch):
+    title = "Mal Alımı İhaleleri Uygulama Yönetmeliği"
+    ref = _reference("12917", title, "KKY", 7)
+    official = Official({title: (ref, "Temel ilkeler\nMADDE 4 – İdare rekabeti sağlar.")})
+    finder = _finder(official)
+
+    async def registered(name, number):
+        assert name == title and not number
+        return ref
+
+    async def plan(*_args):
+        return [title]
+
+    monkeypatch.setattr(finder, "registry_instrument", registered)
+    monkeypatch.setattr(statute_recovery, "screen", _approved)
+    monkeypatch.setattr(statute_recovery, "_plan_titles", plan)
+    assert [p.article.label for p in await statute_recovery._named(finder, title)] == ["4"]
+    found = []
+    await statute_recovery._find_planned_titles(
+        finder, [("Temel ilkeler", "ihale temel ilkeler")], [], 1, set(),
+        "İhale öncesi rekabet", llm.Usage(), found,
+    )
+    assert [provision.article.label for provision in found] == ["4"]
+    assert official.calls == [("read", "12917"), ("read", "12917")]
+
+
+async def test_first_publication_is_a_labeled_fallback_after_consolidated_search(monkeypatch):
+    title = "Türk Kızılay Kanunu"
+    official = Official({})
+    finder = _finder(official)
+    published = StatuteRef(
+        "gazette:20261128-1.htm", "7598", title, "KANUN", "33444",
+        "https://www.resmigazete.gov.tr/eskiler/2026/11/20261128-1.htm",
+    )
+
+    async def registry(name, number):
+        assert name == title and not number
+        return published
+
+    async def gazette(ref):
+        assert ref == published
+        return "Amaç\nMADDE 1 – Kanunun amacı insani yardımdır."
+
+    monkeypatch.setattr(finder, "registry_instrument", registry)
+    monkeypatch.setattr(finder, "gazette_text", gazette)
+    provision, = await statute_recovery._named(finder, title)
+    assert official.calls
+    source = provision.source(finder)
+    assert "Resmî Gazete, ilk yayım, sayı 33444" in source.evidence.citation
+    assert source.evidence.url == published.url
+    assert source.source_status == "Official Gazette first publication (issue 33444)"

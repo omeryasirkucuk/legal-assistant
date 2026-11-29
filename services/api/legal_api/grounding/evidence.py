@@ -12,6 +12,7 @@ from typing import Literal
 
 from legal_api.grounding.normalize import tr_title
 from legal_api.locale import citation_template
+from legal_api.sources.gazette import is_gazette_ref
 from legal_api.sources.types import Article, Court, DecisionRef
 
 EvidenceKind = Literal["decision", "article", "calculation", "official", "case_file", "statement", "clock"]
@@ -59,8 +60,13 @@ def article_citation(article: Article) -> str:
                 and len(statute.number) <= 5)
     key = "article" if numbered else "article_no_number"
     title = tr_title(statute.title, _lowercase_words())
-    return citation_template(key).format(number=statute.number, title=title,
-                                         article=article.number)
+    citation = citation_template(key).format(number=statute.number, title=title,
+                                              article=article.number)
+    if is_gazette_ref(statute):
+        return citation_template("first_publication").format(
+            citation=citation, issue=statute.gazette_no,
+        )
+    return citation
 
 
 class EvidenceLedger:

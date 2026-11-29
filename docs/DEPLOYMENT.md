@@ -62,6 +62,31 @@ With the current OpenRouter connection,
 inference can send request and document excerpts to the model provider. See
 [Client data protection](PRIVACY.md) to configure a protected deployment.
 
+## Legislation title directory
+
+The release runs the title sync after the database migration and before switching to the
+new API image. The existing service keeps serving throughout the initial crawl. Bedesten
+lists roughly 21,000 titles across 12 categories at no more than 20 per page. Allow the
+release time for the sequential requests, their two-second interval and any cooldowns.
+The Official Gazette archive fills the recent publication gap and supplies daily updates.
+
+A page or issue and its checkpoint commit together. Re-running the release after a source
+failure resumes from the last committed checkpoint. In development, the same command can
+be run from `services/api` using the local database.
+
+```sh
+uv run --locked python -m legal_api.corpus.instrument_registry
+```
+
+Use `--type KANUN` or `--type KKY` to validate one Bedesten category locally. The release
+runs the full directory sync. The API checks for daily updates in its existing process and
+shares the live source gateway. Public-source sync is disabled in protected mode.
+
+`instrument_registry` stores titles, identifiers, publication details and source links.
+Only the normalized title expression is indexed with trigrams. Text is fetched when
+requested. Official Gazette fallback citations identify the first publication and preserve
+its issue link. See [the source and regression measurements](QUALITY-BASELINE.md#paket-2-sonrası).
+
 ## Decision archive
 
 The local decision archive is loaded once per environment, separately from the release,

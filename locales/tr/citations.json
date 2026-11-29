@@ -3,6 +3,7 @@
   "decision_aym_individual": "{chamber}, B. No: {case_no}, K.T. {date}",
   "article": "{number} sayılı {title}, m. {article}",
   "article_no_number": "{title}, m. {article}",
+  "first_publication": "{citation} (Resmî Gazete, ilk yayım, sayı {issue})",
   "user_file": "{filename}, s. {page}",
   "title_lowercase_words": "ve ile veya ya da"
 }

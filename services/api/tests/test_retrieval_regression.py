@@ -11,6 +11,7 @@ import pytest
 from pgvector.asyncpg import register_vector
 
 from legal_api.retrieval.hybrid import Hit, search
+from legal_api.retrieval.instruments import find_instrument
 from legal_api.retrieval.statutes import (
     indexed_laws,
     law_number_of,
@@ -94,7 +95,7 @@ def passage_rank(passages, target):
     ), None)
 
 
-async def measure_question(conn, q, laws, indexed_articles):
+async def measure_question(conn, q, laws, indexed_articles, registry_available):
     question = q["question"]
     targets = q["hedefler"]
     numbers = sorted({t["law_number"] for t in targets})
@@ -114,10 +115,15 @@ async def measure_question(conn, q, laws, indexed_articles):
     if "discovery" in q:
         name = q["discovery"]["instrument_name"]
         resolved_number = law_number_of(name, laws)
+        registered = await find_instrument(conn, name) if registry_available else None
+        registry_number = None
+        if registered:
+            registry_number = registered.number if registered.kind == "KANUN" else f"R{registered.number}"
         result["discovery"] = {
             "instrument_name": name,
             "indexed_law_number": resolved_number,
-            "matches_target": resolved_number in numbers,
+            "registry_law_number": registry_number,
+            "matches_target": resolved_number in numbers or registry_number in numbers,
         }
     if "case_law" in q:
         target = q["case_law"]
@@ -170,7 +176,13 @@ async def test_retrieval_regression(questions, monkeypatch):
                     "SELECT law_number, label FROM statute_articles"
                 )
             }
-            results = [await measure_question(conn, q, laws, indexed_articles) for q in questions]
+            registry_available = await conn.fetchval(
+                "SELECT to_regclass('instrument_registry') IS NOT NULL",
+            )
+            results = [
+                await measure_question(conn, q, laws, indexed_articles, registry_available)
+                for q in questions
+            ]
     finally:
         await conn.close()
 

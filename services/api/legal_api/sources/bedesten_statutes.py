@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import base64
 import re
+from dataclasses import dataclass
+from datetime import date, datetime
 
 from legal_api.grounding.normalize import tr_lower
 from legal_api.locale import statute_term
@@ -27,6 +29,19 @@ MAX_STATUTE_RESPONSE_BYTES = 16 * 1024 * 1024
 
 # Shared by every request in the process: statutes change rarely.
 _cache = TTLCache()
+
+
+@dataclass(frozen=True)
+class InstrumentRecord:
+    ref: StatuteRef
+    gazette_date: date | None
+    registered_at: datetime | None
+
+
+def _timestamp(value: object) -> datetime | None:
+    if not isinstance(value, str) or not value:
+        return None
+    return datetime.fromisoformat(value).replace(tzinfo=None)
 
 
 class BedestenStatutes:
@@ -69,6 +84,46 @@ class BedestenStatutes:
             raise SourceError(f"{SOURCE}: unexpected search results")
         refs = [self._ref(item) for item in records if isinstance(item, dict)]
         return int(data.get("total") or 0), refs
+
+    async def registry_types(self) -> dict[str, int]:
+        reply = await self._gw.json("POST", f"{BASE}/mevzuatTypes", source=SOURCE,
+                                    json={}, max_bytes=200_000)
+        if not isinstance(reply, dict) or not isinstance(reply.get("data"), list):
+            raise SourceError(f"{SOURCE}: unexpected legislation types")
+        result = {
+            item["mevzuatTur"]: item["count"] for item in reply["data"]
+            if isinstance(item, dict) and isinstance(item.get("mevzuatTur"), str)
+            and isinstance(item.get("count"), int) and item["count"] > 0
+            and item["mevzuatTur"] != "TUMU"
+        }
+        if not result:
+            raise SourceError(f"{SOURCE}: no legislation types")
+        return result
+
+    async def registry_page(self, kind: str, page: int, *, recent: bool = False
+                            ) -> tuple[int, list[InstrumentRecord]]:
+        data = await self._post("searchDocuments", {
+            "mevzuatTurList": [kind],
+            "pageSize": MAX_PAGE_SIZE,
+            "pageNumber": page,
+            "sortFields": ["KAYIT_TARIHI", "MEVZUAT_NO"] if recent
+                          else ["MEVZUAT_NO", "KAYIT_TARIHI"],
+            "sortDirection": "DESC" if recent else "ASC",
+        }, paging=True, max_bytes=2_000_000)
+        records = data.get("mevzuatList")
+        total = data.get("total")
+        if not isinstance(records, list) or not isinstance(total, int) or total < 0:
+            raise SourceError(f"{SOURCE}: invalid instrument registry page")
+        entries = []
+        for item in records:
+            if not isinstance(item, dict):
+                raise SourceError(f"{SOURCE}: invalid instrument registry record")
+            ref = self._ref(item)
+            published = _timestamp(item.get("resmiGazeteTarihi"))
+            entries.append(InstrumentRecord(
+                ref, published.date() if published else None, _timestamp(item.get("kayitTarihi")),
+            ))
+        return total, entries
 
     async def _nodes(self, statute: StatuteRef) -> list[dict]:
         tree = await _cache.get(("tree", statute.statute_id), lambda: self._post(
