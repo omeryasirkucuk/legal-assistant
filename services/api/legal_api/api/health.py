@@ -48,7 +48,7 @@ async def ready(response: Response, session: Annotated[AsyncSession, Depends(get
             missing = [number for number in CORE_LAWS if number not in indexed]
             # Regulations are extra value: they are reported, never a readiness gate.
             result = await session.execute(
-                select(func.count()).select_from(StatuteArticle)
+                select(func.count(StatuteArticle.law_number.distinct()))
                 .where(StatuteArticle.law_number.like("R%")))
             regulations = result.scalar() or 0
         except (SQLAlchemyError, OSError):
