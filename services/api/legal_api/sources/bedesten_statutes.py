@@ -41,7 +41,11 @@ class InstrumentRecord:
 def _timestamp(value: object) -> datetime | None:
     if not isinstance(value, str) or not value:
         return None
-    return datetime.fromisoformat(value).replace(tzinfo=None)
+    try:
+        return datetime.fromisoformat(value).replace(tzinfo=None)
+    except ValueError:
+        # Some historical listings use year zero for missing optional dates.
+        return None
 
 
 class BedestenStatutes:

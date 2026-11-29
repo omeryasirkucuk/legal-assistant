@@ -1,9 +1,10 @@
 # Local changelog
 
-## 0.19.0 · 2026-11-29
+## 0.19.0 · 2026-11-30
 
 - Migration `d8cf49ba6a42` creates the public title directory and its sync checkpoints. The release script runs the initial sync while the current API keeps serving.
 - Interrupted crawls resume at the last committed page or Gazette issue. The API refreshes both sources daily when public source access is enabled. Exact and near-title lookups have separate query plans.
+- Bedesten records with invalid optional dates keep their title and identifier. A resumed crawl retains previously fetched pages.
 - Gazette first-publication citations stay outside the consolidated article index. Questions citing a first publication are researched again on the next turn.
 
 ## 0.18.0 · 2026-11-29

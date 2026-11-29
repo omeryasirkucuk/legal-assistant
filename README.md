@@ -48,7 +48,7 @@ The local instrument directory resolves exact and unambiguous near titles beyond
 Bedesten supplies consolidated editions and its catalogue of titles. When the consolidated
 edition is unavailable, a matching Official Gazette first publication can supply the
 published article, with an explicit first-publication label on the citation. The directory
-stores instrument metadata and refreshes daily. See the
+stores instrument metadata and refreshes daily. Missing upstream dates are kept blank. See the
 [title-directory operations notes](docs/DEPLOYMENT.md#legislation-title-directory).
 
 Statute and case-law research run concurrently. The local case-law search fuses the main

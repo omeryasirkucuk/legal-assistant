@@ -90,3 +90,26 @@ def test_article_labels_parse_lettered_additional_and_temporary_forms():
     assert parse_article_label("Ek 1")[:2] == ("additional", 1)
     assert parse_article_label("ge\u00e7ici madde 3")[:2] == ("temporary", 3)
     assert parse_article_label("nonsense") is None
+
+
+async def test_registry_page_keeps_titles_with_invalid_optional_dates():
+    gateway, _ = _gateway({"/mevzuat/searchDocuments": lambda _: {
+        "total": 1,
+        "mevzuatList": [{
+            "mevzuatId": "12000",
+            "mevzuatNo": 1250,
+            "mevzuatAdi": "Tarihî Düzenleme",
+            "mevzuatTur": {"name": "MULGA"},
+            "kayitTarihi": "0000-01-01T00:00:00",
+            "resmiGazeteTarihi": "1930-05-02T00:00:00",
+        }],
+    }})
+    try:
+        total, (record,) = await BedestenStatutes(gateway).registry_page("MULGA", 1)
+    finally:
+        await gateway.aclose()
+
+    assert total == 1
+    assert record.ref.statute_id == "12000"
+    assert record.registered_at is None
+    assert record.gazette_date.isoformat() == "1930-05-02"
