@@ -44,7 +44,7 @@ infrastructure as the laws, under registry keys ("R8182") that can never be mist
 numbers.
 The writer uses relevant passages from long provisions, while the source viewer retains the complete article.
 
-The local instrument directory resolves official titles beyond the indexed article corpus.
+The local instrument directory resolves exact and unambiguous near titles beyond the indexed article corpus.
 Bedesten supplies consolidated editions and its catalogue of titles. When the consolidated
 edition is unavailable, a matching Official Gazette first publication can supply the
 published article, with an explicit first-publication label on the citation. The directory

@@ -188,6 +188,8 @@ canlı, ücretsiz kaynakla hedef maddeye ulaşıldı.
 | q31 · Yapı denetimi | 4708 | Madde 2 |
 | 28 Kasım ilk yayım kontrolü | 7598, RG 33444 | Madde 1 |
 
-Yerel örnekte dizin ve tablo toplamı 4.680 kB. Çevrimdışı 303 test ve
+Yerel örnekte dizin ve tablo toplamı 4.680 kB. Ayrı tam eşleşme ve
+trigram sorguları kullanılır. Bu ayrım genel benzerlik eşiğiyle oluşan
+tablo taramasını önler. Çevrimdışı 303 test ve
 depo genelinde Ruff kontrolü geçti. Kaynak doğrulaması sırasında model
 sağlayıcı çağrısı yapılmadı.

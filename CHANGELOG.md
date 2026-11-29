@@ -2,7 +2,7 @@
 
 ## 0.19.0 · 2026-11-29
 
-- Look up official titles in a local legislation directory before searching Bedesten by title. The directory stores public metadata and uses a trigram index.
+- Look up official titles in a local legislation directory before searching Bedesten by title. The directory stores public metadata and uses separate indexed exact and near-title lookups.
 - Keep the directory current with a resumable initial crawl and daily updates from Bedesten and the Official Gazette.
 - When a consolidated edition is unavailable, use the verified Official Gazette first publication and label it in the citation.
 
