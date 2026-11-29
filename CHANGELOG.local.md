@@ -1,5 +1,16 @@
 # Local changelog
 
+## 0.15.0 · 2026-11-29
+
+- No database migration is required: regulations are ordinary `statute_articles` rows, stored under registry keys with an "R" prefix (`R8182`). No new tables or columns.
+- The corpus must be extended with the regulations: the release readiness check gates on the 60 core laws only, so the release itself is quick — after it, run the regulation sync once in the background (measured about 35 minutes on the VM's ARM cores, most of it the local embedding; it waits out the official service's rate-limit cooldown once per instrument):
+  `sudo docker compose --env-file deploy/.env -f deploy/compose.yml run -d --name regulation-sync api python -m legal_api.corpus.statutes --regulations` then follow `sudo docker logs -f regulation-sync`; expect about 33 `indexed` lines (`FAILED` lines are instruments the official text of which did not split into proper articles — they stay with the live fallback).
+  A regulation whose consolidated text does not split into proper articles is printed as `FAILED` and skipped; the others continue.
+- Every statute corpus sync empties the research cache (`research_cache`), so the first question on each previously cached topic is researched again (`"cache": "miss"` in the trace) — expected after this sync.
+- Verify without spending model credits:
+  `sudo docker exec legal-folonto-db-1 psql -U legal -d legal -t -c "select count(distinct law_number), count(*) from statute_articles where law_number like 'R%';"`
+  and check `GET /api/ready` (200; `indexed_regulations` reports the count). Ask for example "avukatlık asgari ücret tarifesiyle vekalet ücreti hesabı" or "arabuluculukta ilk oturuma katılmama sonucu" — the relevant regulation articles should appear among the sources without the live recovery.
+
 ## 0.14.0 · 2026-11-29
 
 - A DATABASE MIGRATION IS REQUIRED: the release script runs `alembic upgrade head` itself and creates the new `research_cache` table (revision `c4e7a2b9d1f5`). No other schema or corpus change is needed.

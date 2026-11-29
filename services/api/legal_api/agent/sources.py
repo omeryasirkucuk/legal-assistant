@@ -58,7 +58,10 @@ class SourceFinder:
         so the writer knows which of that article's words this one fills in (a payment period
         an enforcement article leaves to "the legal period" of a repealed code was left out
         while the article stating it was among the sources)."""
-        statute = StatuteRef(hit.statute_id, hit.law_number, hit.law_title, "KANUN", None,
+        # Regulations are indexed under registry keys ("R8182"), which are never law
+        # numbers, so the citation layer cites them by official title, not number.
+        kind = "KANUN" if hit.law_number.isdigit() else "YONETMELIK"
+        statute = StatuteRef(hit.statute_id, hit.law_number, hit.law_title, kind, None,
                              hit.url)
         evidence = self.ledger.add_article(Article(statute, f"idx:{hit.id}", hit.label,
                                                    hit.text, hit.fetched_at.isoformat(),

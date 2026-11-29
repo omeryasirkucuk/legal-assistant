@@ -3,7 +3,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Response, status
-from sqlalchemy import select, text
+from sqlalchemy import func, select, text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -39,14 +39,21 @@ async def health(session: Annotated[AsyncSession, Depends(get_session)]) -> dict
 async def ready(response: Response, session: Annotated[AsyncSession, Depends(get_session)]) -> dict:
     checks = await health(session)
     missing = list(CORE_LAWS)
+    regulations = 0
     if checks["status"] == "ok":
         try:
             indexed = set(await session.scalars(select(StatuteArticle.law_number)
                                                 .where(StatuteArticle.law_number.in_(CORE_LAWS))
                                                 .distinct()))
             missing = [number for number in CORE_LAWS if number not in indexed]
+            # Regulations are extra value: they are reported, never a readiness gate.
+            result = await session.execute(
+                select(func.count()).select_from(StatuteArticle)
+                .where(StatuteArticle.law_number.like("R%")))
+            regulations = result.scalar() or 0
         except (SQLAlchemyError, OSError):
             pass
     if missing:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
-    return {**checks, "status": "degraded" if missing else "ok", "missing_core_laws": missing}
+    return {**checks, "status": "degraded" if missing else "ok",
+            "missing_core_laws": missing, "indexed_regulations": regulations}

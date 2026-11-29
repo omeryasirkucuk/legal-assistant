@@ -1,5 +1,11 @@
 # Status
 
+Release 0.15.0 adds the core regulations (about 33 instruments: mediation, minimum-fee
+tariff, expert evidence, service of process, court registry work, land registry,
+enforcement practice, occupational safety, consumer contracts, traffic, citizenship and
+more) to the local statute index, so procedural and practical questions are answered
+locally, cited by official title and article with the official register link.
+
 Release 0.12.0 extends the statute index from 17 to 60 core laws across the areas of
 Turkish law, and keeps laws recovered live from the official service in the index, so
 repeated questions on the same topic are answered locally.
@@ -23,7 +29,7 @@ The measurements and probes below describe the October evaluation runs.
 - Follow-up routing: reformat requests answered from the previous answer without retrieval;
   follow-up questions retrieved together with the question they follow.
 - Decision search mode without an LLM.
-- Statute index (60 core laws, about 10,400 articles; recovered laws are kept) and a local case-law archive of about 52,000 Court of Cassation decisions (2024-26, every civil and criminal chamber, daily-practice topics) with embeddings.
+- Statute index (60 core laws, about 10,400 articles, plus about 33 core regulations under registry keys; recovered laws are kept) and a local case-law archive of about 52,000 Court of Cassation decisions (2024-26, every civil and criminal chamber, daily-practice topics) with embeddings.
 - Live official sources: Bedesten decisions and legislation, Constitutional Court.
 - Petition drafting (D45-D60): case kinds and guides, asking only when key facts are missing,
   a sample library (Word, PDF, UDF) with duplicate detection, style learning, requests settled

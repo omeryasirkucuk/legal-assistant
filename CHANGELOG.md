@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.0 · 2026-11-29
+
+- Index the core regulations locally, so the procedural and practical backbone of everyday questions no longer depends on live recovery. About 33 instruments join the statute index alongside the 60 laws: mediation, the lawyer's minimum-fee tariff, expert evidence, adli yardım, service of process and electronic service, court and prosecution registry work, enforcement practice (the İİK regulation and the subscription-debt filing rules), supervised release and penal execution, land and condominium registry, notary, cadastral and planning practice, occupational safety and working time, citizenship, traffic, consumer contracts, data protection and more.
+- Store regulations under the official legislation service's registry number with an "R" prefix ("R8182"), which can never collide with a public law number: they are searched, screened, cited and looked up through the same infrastructure as the laws. Citations keep the "official title, article" form with the official register link; the planner can name a regulation or copy its key, and exact article lookup resolves both.
+- Guard the corpus sync: a regulation whose consolidated text does not split into proper articles (the expected heading format, at least two articles, entry-into-force wording present) is skipped and reported, never indexed as garbage rows; the rest continue. The official service's rate-limit cooldown is waited out once per instrument as before. `--regulations` syncs only the regulations, `--laws` only laws; readiness still gates on the core laws alone and reports the indexed regulation count.
+
 ## 0.14.0 · 2026-11-29
 
 - Cache the research layer for independently asked questions: a repeated question skips statute search, decision-model screening, live statute recovery and case-law search, and replays the stored sources in seconds at no research cost. Statute sources are cached as (law number, article label) references and re-read from the local statute index, so article text stays in one place; decision passages and sources not in the database are embedded in the cache row, which stays within tens of kilobytes.

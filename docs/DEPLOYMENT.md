@@ -49,6 +49,15 @@ run Compose with `up -d --no-build api web` using the production env file and Co
 and verify the endpoints below. For a schema rollback, follow the matching database recovery plan.
 
 The first corpus run downloads the embedding model. Later runs use its separate cache volume.
+The release indexes the core statutes (laws and regulations) only if readiness requires it;
+readiness gates on the core laws alone, so extending or refreshing just the regulations is a
+separate background run, safe to repeat and skipping regulations it cannot split:
+
+```sh
+sudo docker compose --env-file deploy/.env -f deploy/compose.yml run -d --name regulation-sync \
+    api python -m legal_api.corpus.statutes --regulations
+```
+
 With the current OpenRouter connection,
 inference can send request and document excerpts to the model provider. See
 [Client data protection](PRIVACY.md) to configure a protected deployment.

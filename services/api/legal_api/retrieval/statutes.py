@@ -84,6 +84,10 @@ def law_number_of(law: str, laws: dict[str, str]) -> str | None:
     (partial) official name. `laws`: law number -> title, as from `indexed_laws`. Only current
     laws are indexed, so a name matches the law that carries it today."""
     law = law.strip()
+    # A key copied verbatim from the candidate list: a law number, or a regulation's
+    # registry key ("R8182"), which no digit pattern below would find.
+    if law in laws:
+        return law
     # An indexed law number anywhere in the text: "6100", "6098 <numbered> ...", or the form
     # the planner copies from its candidate list, "Law 6098 (<TITLE>)".
     numbers = re.findall(r"\b(\d{3,5})\b", law)

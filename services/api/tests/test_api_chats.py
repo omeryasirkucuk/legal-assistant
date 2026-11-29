@@ -268,7 +268,8 @@ async def test_out_of_scope_chat_bypasses_research_and_uses_message_date(monkeyp
         assert (role, phase) == ("cheap", "understand")
         assert "<today>2026-11-27</today>" in request["system"]
         assert "<yesterday>2026-11-26</yesterday>" in request["system"]
-        assert request["messages"][-1]["content"] == question
+        # The indexed-laws listing may be prefixed to the message on a populated index.
+        assert request["messages"][-1]["content"].endswith(question)
         schema = request["output_config"]["format"]["schema"]
         assert "out_of_scope" in schema["properties"]["task"]["enum"]
         return SimpleNamespace(content=[llm.TextBlock("text", '{"task": "out_of_scope"}')])

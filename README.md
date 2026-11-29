@@ -36,7 +36,12 @@ uses the local index. Follow-up explanations use the earlier turn as context and
 claims in verified material. A follow-up can cite authority cited earlier in the conversation.
 A newly retrieved copy takes precedence when it identifies the same article or decision. When facts or source coverage leave the result open, the answer
 identifies the point that remains unresolved and explains any supported alternatives. An
-unsupported legal lookup returns an explicit source gap. Regulation citations show the official title and article and link to the official register.
+unsupported legal lookup returns an explicit source gap. Regulation citations show the
+official title and article and link to the official register. The core regulations themselves
+are also in the local statute index, so everyday procedural and practical questions are
+answered without the live recovery: they are searched, cited and looked up through the same
+infrastructure as the laws, under registry keys ("R8182") that can never be mistaken for law
+numbers.
 The writer uses relevant passages from long provisions, while the source viewer retains the complete article.
 
 Statute and case-law research run concurrently. Petition drafts use one shared decision search and cite only decisions verified
@@ -96,7 +101,7 @@ and Node.js 20 or newer with npm.
 ```bash
 cp .env.example .env      # first-time setup, then fill in the settings below
 make setup                # install the Python and web lockfiles
-make corpus               # migrate Postgres and load the core statutes from Bedesten
+make corpus               # migrate Postgres and load the core laws and regulations from Bedesten
 make api                  # serve http://localhost:8000
 make web                  # serves http://localhost:3000
 make test                 # backend tests, with or without a populated statute index
@@ -110,9 +115,15 @@ the API over HTTPS. An alternate web API URL goes in `apps/web/.env.local` as
 `NEXT_PUBLIC_API_URL` before starting or building the web app.
 
 `make corpus` uses the public legislation service and downloads the local embedding model on
-first use. Run it again to refresh the index. `GET /health` reports database and pgvector
-status. `GET /ready` returns HTTP 503 until the required core laws are indexed and lists
-missing law numbers.
+first use. It syncs the core laws and the core regulations (about 33 instruments: mediation,
+fees, expert evidence, service of process, court registry work, land registry, enforcement,
+occupational safety, consumer contracts, traffic and more); a regulation whose consolidated
+text does not split into proper articles is skipped and reported, never indexed as garbage.
+Run it again to refresh the index; `uv run --locked python -m legal_api.corpus.statutes
+--regulations` refreshes only the regulations, `--laws 6098 2004` only the given laws.
+`GET /health` reports database and pgvector status. `GET /ready` returns HTTP 503 until the
+required core laws are indexed and lists missing law numbers; regulations are reported in the
+response but never gate readiness.
 
 The index carries 60 core laws across the areas of Turkish law, and it grows on demand:
 when an answer recovers a law from the official consolidated legislation service, that law
