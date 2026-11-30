@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.19.3 · 2026-11-30
+
+- Keep the governing real-estate regulation and Turkish Code of Obligations provisions in focused EİDS and exclusive-agency consultations. Shorten additional statute discovery when the full local set is available.
+- Keep document consultations more concise and cover unilateral termination and the circumstances that can lead to a damages claim.
+
 ## 0.19.2 · 2026-11-30
 
 - Lead document consultations with the conclusion, contract-specific risks, and ordered next steps. Keep significant clauses and visible gaps beside the decision they affect.

@@ -1,5 +1,10 @@
 # Local changelog
 
+## 0.19.3 · 2026-11-30
+
+- The existing corpus supports this release. Deploy with the regular release script and verify the six local provisions and the new supplemental time budget using the EİDS benchmark.
+- Bump the research cache key so older evidence selections are not reused. No schema or corpus change is required if the regulation was indexed for 0.19.2.
+
 ## 0.19.2 · 2026-11-30
 
 - Rebuild using the normal release script, then index the added regulation with `python -m legal_api.corpus.statutes --regulations 24645` in the production API Compose environment. Verify `R24645` articles 14, 15, and 20. Existing research cache keys are refreshed and no schema migration is required.

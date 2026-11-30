@@ -36,15 +36,30 @@ class Source:
     source_status: str = ""
 
 
-def eids_guidance(question: str, ledger: EvidenceLedger) -> Source | None:
-    """The Ministry's published explanation of what revoking a listing permission does."""
-    text = tr_fold(question).replace("ı", "i")
+EIDS_CONTRACT_ARTICLES = (("R24645", "14"), ("R24645", "15"), ("R24645", "20"),
+                          ("6098", "512"), ("6098", "520"), ("6098", "521"))
+
+
+def _eids_revocation(text: str) -> bool:
     eids = re.search(r"\beids\b", text)
     listing = re.search(r"\bilan", text)
     revocation = re.search(r"\b(iptal|geri al|kaldir)", text)
     property_portal = (re.search(r"\be[- ]?devlet\w*", text)
                        and re.search(r"\b(emlak|tasinmaz|konut|ev\b)", text))
-    if not (listing and revocation and (eids or property_portal)):
+    return bool(listing and revocation and (eids or property_portal))
+
+
+def eids_contract_articles(question: str) -> tuple[tuple[str, str], ...]:
+    text = tr_fold(question).replace("ı", "i")
+    if _eids_revocation(text) and re.search(
+            r"\b(tek yetki|yetkilendirme s[oö]zle[sş]me|simsarlik)", text):
+        return EIDS_CONTRACT_ARTICLES
+    return ()
+
+
+def eids_guidance(question: str, ledger: EvidenceLedger) -> Source | None:
+    """The Ministry's published explanation of what revoking a listing permission does."""
+    if not _eids_revocation(tr_fold(question).replace("ı", "i")):
         return None
     excerpt = message("official_guidance", "eids_text")
     evidence = ledger.add_record(

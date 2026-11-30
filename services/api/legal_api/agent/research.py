@@ -19,7 +19,7 @@ from legal_api import llm
 from legal_api.agent.follow import Followed, follow_references
 from legal_api.agent.power import POWERS, Power
 from legal_api.agent.screen import ANSWERS, NEEDED, screen
-from legal_api.agent.sources import Source, SourceFinder
+from legal_api.agent.sources import Source, SourceFinder, eids_contract_articles
 from legal_api.agent.statute_recovery import (
     DIRECT_RULE,
     keep_recovered_laws,
@@ -51,6 +51,7 @@ SEARCH_LIVE = 6         # decisions read from live search then
 NEARBY_BUDGET_S = 3
 REFERENCE_BUDGET_S = 5
 SUPPLEMENTAL_RECOVERY_S = 10
+EIDS_CONTRACT_RECOVERY_S = 4
 ISSUE_CHECK_ARTICLES = 2
 
 
@@ -199,7 +200,14 @@ async def _statute_sources(db: asyncpg.Pool, finder: SourceFinder, question: str
                            power: Power) -> Research:
     started = monotonic()
     progress("search", "active")
+    required_refs = eids_contract_articles(question)
     found = await candidates(db, question, u)
+    required: list[StatuteHit] = []
+    if required_refs:
+        async with db.acquire() as conn:
+            for law, label in required_refs:
+                if (article := await get_article(conn, law, label)) is not None:
+                    required.append(article)
     candidates_done = monotonic()
     hits = found.hits
     progress("search", "done", count=len(hits))
@@ -231,20 +239,23 @@ async def _statute_sources(db: asyncpg.Pool, finder: SourceFinder, question: str
     async with asyncio.TaskGroup() as group:
         links = group.create_task(references())
         gaps, issue_hits = await _issue_coverage(found, kept, ask, u, usage)
-        kept_by_id = {hit.id: hit for hit in [*issue_hits, *kept]}
+        kept_by_id = {hit.id: hit for hit in [*required, *issue_hits, *kept]}
         kept = list(kept_by_id.values())[:power.max_articles]
         screening_end = monotonic()
         progress("screen", "done", count=len(kept))
         progress("references", "active")
-        # Give unnamed, supplemental discovery a shorter window when local law already
-        # directly answers part of an ordinary consultation. Explicit requests and missing
-        # named provisions keep the full budget.
-        supplemental_recovery = (power.name != "deep" and u.task in {"consultation", "review"}
-                                 and not public_hints and bool(answering))
+        # A complete local set covers the listing and contract rules for this consultation.
+        # Other topics keep the normal budget when any named provision is missing.
+        budget_s = None
+        if power.name != "deep" and u.task in {"consultation", "review"}:
+            if required_refs and len(required) == len(required_refs) and not u.case_law_query:
+                budget_s = EIDS_CONTRACT_RECOVERY_S
+            elif not public_hints and answering:
+                budget_s = SUPPLEMENTAL_RECOVERY_S
         recovery = group.create_task(recover(
             finder, public_hints, gaps, ask, usage, blocked_numbers=u.nonpublic_numbers,
             known_laws=[law for law, _ in u.statute_hints],
-            budget_s=SUPPLEMENTAL_RECOVERY_S if supplemental_recovery else None))
+            budget_s=budget_s))
         neighbours_found = group.create_task(adjacent(kept))
 
     public, discovery_status = recovery.result()
@@ -268,6 +279,7 @@ async def _statute_sources(db: asyncpg.Pool, finder: SourceFinder, question: str
             "references_and_recovery": round(monotonic() - screening_end, 3),
         },
         "official_statute_recovery": discovery_status,
+        "supplemental_recovery_budget_s": budget_s,
         "live_statutes": [f"{p.statute.number}/{p.article.label}" for p in public],
         "answering": [f"{h.law_number}/{h.label}" for h in answering],
         "kept": [f"{h.law_number}/{h.label}" for h in kept],

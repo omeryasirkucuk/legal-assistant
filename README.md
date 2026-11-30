@@ -103,8 +103,13 @@ statements for review while preserving the answer and its citations. The final e
 fields are stored with the answer. Research batches statute query embeddings and overlaps
 reference checks with issue coverage. When local law already answers part of a fast or
 balanced consultation, unnamed supplemental statute discovery has a 10-second budget.
-Missing named provisions and deep research retain the full budget. Saved traces include separate durations for candidate
-search, screening, issue coverage, reference recovery and case-law research.
+Other requests retain the full budget when a named provision is missing. For a focused EİDS
+revocation and sole-agency consultation, the API retains the three relevant regulation
+articles and TBK articles 512, 520 and 521 when locally available. If all six are present,
+additional statute discovery has a four-second budget in regular consultation modes unless
+precedent research is indicated. Deep research retains the full budget. Saved traces include
+separate durations for candidate search, screening, issue coverage, reference recovery and
+case-law research.
 
 The offline retrieval regression measures statute and case-law ranking against the synthetic
 questions in `eval/regression/questions.jsonl`. With the dedicated local corpus loaded and
