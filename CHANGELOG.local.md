@@ -1,5 +1,9 @@
 # Local changelog
 
+## 0.19.6 · 2026-11-30
+
+- The configured answer model now returns either a complete general explanation or a route in one bounded call. Old glossary replies and new explanations remain available as conversation context. Deploy with the regular release script.
+
 ## 0.19.5 · 2026-11-30
 
 - The chat uses the Turkish law abbreviation list and the bundled law glossary before model routing. Deploy with the regular release script. Verify both TBK phrasings and a question about an individual article.

@@ -11,7 +11,6 @@ from xml.sax.saxutils import escape
 
 from legal_api import llm
 from legal_api.agent.answer import Event, step_event
-from legal_api.agent.glossary import definition_reply
 from legal_api.agent.pipeline import answer_events, direct_events, rewrite_events
 from legal_api.agent.power import POWERS, Power
 from legal_api.agent.route import direct_intent, route
@@ -60,10 +59,8 @@ async def turn_events(message: str, history: list[dict], previous: Previous | No
     just_asked = bool(previous and (previous.answer or {}).get("asked"))
     clarification = _clarification_reply(message, previous) if previous and not just_asked else ""
     yield step_event("understand")
-    reply = None if attachments or just_asked or clarification else definition_reply(message)
+    reply = ""
     kind = None if attachments else direct_intent(message)
-    if reply is not None:
-        kind = "law_definition"
     if clarification:
         kind = "followup"
     exact = kind is None and not (attachments or just_asked) and article_request(message)
@@ -71,11 +68,14 @@ async def turn_events(message: str, history: list[dict], previous: Previous | No
         if exact or attachments or (previous and (previous.answer or {}).get("task") == "workspace"):
             kind = "followup" if just_asked else "new"
         else:
-            kind = await route(message, previous.question if previous else None,
-                               previous.short if previous else None, usage)
+            context = history
+            if not history and previous and previous.short:
+                context = [{"role": "user", "content": previous.question},
+                           {"role": "assistant", "content": previous.short}]
+            kind, reply = await route(message, context, usage, today=today)
     if kind in chat_turns():
         reply = chat_turns()[kind]["reply"]
-    if reply is not None:
+    if reply:
         yield Event("route", {"kind": "direct"})
         yield step_event("understand", "done")
         async for event in direct_events(message, kind, reply, usage, result, started):

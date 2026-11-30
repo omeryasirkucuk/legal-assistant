@@ -53,10 +53,6 @@ def law_abbreviations() -> dict[str, str]:
     return _bundle("law_abbreviations")
 
 
-def law_glossary() -> dict:
-    return _bundle("law_glossary")
-
-
 def number_words() -> dict[str, int]:
     """Number words as they appear in statute text (the word for seven in "seven days") -> their value."""
     return _bundle("numbers")["words"]

@@ -88,7 +88,7 @@ class WrittenResult:
 
     @property
     def checked(self) -> dict | None:
-        if self.understanding.task in {"workspace", "direct"}:
+        if self.understanding.task in {"workspace", "direct", "explanation"}:
             return None
         return {"issues": [], "claims": self.written.flagged, "citation_check": "source_passages"}
 
@@ -102,7 +102,8 @@ class WrittenResult:
 
 async def direct_events(question: str, kind: str, reply: str, usage: llm.Usage,
                         result: dict | None, started: float) -> AsyncIterator[Event]:
-    res = WrittenResult(question, Understanding(task="direct"),
+    task = "explanation" if kind == "explanation" else "direct"
+    res = WrittenResult(question, Understanding(task=task),
                         Written([Segment(reply)], reply, []), EvidenceLedger(), usage,
                         {"total_s": round(time.monotonic() - started, 1)}, {"route": kind})
     if result is not None:

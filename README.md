@@ -32,10 +32,11 @@ to each risk, and give ordered next steps when requested. The local statute inde
 the Taşınmaz Ticareti Hakkında Yönetmelik (`R24645`). For questions about revoking Turkish
 property listing permissions, the Ministry’s EİDS explanation is also available as a source.
 
-Standalone queries such as `TBK ne demek?` and `Bir dilekçede TBK gördüm, ne demek?`
-use a bundled glossary for common statute abbreviations. The chat gives the full name,
-law number, a short description and the TBMM record without calling a model. Questions
-about an article or how the law applies to a case go through source research.
+The chat model can answer general questions about legal terms, abbreviations, institutions
+and concepts in one call. It uses recent conversation context for follow-ups such as
+`Peki bunun kapsamı ne?`. These replies are general explanations. Requests about specific
+articles, current requirements, deadlines, a case or verified sources go through research.
+Explicit article-text requests and turns with attachments use their existing paths.
 
 An explicit request for an article's text, such as `6098 sayılı Kanun madde 344`, checks
 the local index first and can retrieve an unindexed article from official consolidated legislation.

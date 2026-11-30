@@ -45,10 +45,10 @@ async def test_submitted_choices_focus_analysis_and_writing(monkeypatch, message
 async def test_free_text_and_drafting_keep_their_existing_paths(monkeypatch, message, drafting):
     routed = False
 
-    async def route(*args):
+    async def route(*args, **kwargs):
         nonlocal routed
         routed = True
-        return "followup"
+        return "followup", ""
 
     async def answer(question, history, result, **kwargs):
         assert "<clarification_reply>" not in kwargs.get("followup_context", "")

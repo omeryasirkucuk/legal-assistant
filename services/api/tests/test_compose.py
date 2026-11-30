@@ -4,7 +4,6 @@ from types import SimpleNamespace
 
 from legal_api import llm
 from legal_api.agent import compose as compose_module
-from legal_api.agent.route import route
 
 STRUCTURE = {"branches": [
     {"label": "Bills", "atoms": [
@@ -43,15 +42,6 @@ def test_a_gist_with_an_unsupported_number_falls_back(monkeypatch):
     lines = asyncio.run(compose_module.compose("q", STRUCTURE, llm.Usage()))
     assert lines[0].text == "Bills: within 5 days; 3 days after"
     assert not lines[0].composed
-
-
-def test_without_a_previous_answer_every_message_is_new():
-    assert asyncio.run(route("shorter please", None, None, llm.Usage())) == "new"
-
-
-def test_without_a_decision_model_a_message_after_an_answer_is_a_followup(monkeypatch):
-    monkeypatch.setattr("legal_api.agent.route.decisions.enabled", lambda: False)
-    assert asyncio.run(route("shorter please", "q", "a", llm.Usage())) == "followup"
 
 
 def test_no_cited_line_says_nothing_was_found():

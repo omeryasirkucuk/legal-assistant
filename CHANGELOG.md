@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.19.6 · 2026-11-30
+
+- Generate contextual explanations of general legal terms and concepts in one model call. Route requests that need current law, verified sources, case advice or document work to the legal research pipeline.
+
 ## 0.19.5 · 2026-11-30
 
 - Answer standalone questions about common statute abbreviations, including TBK, HMK and İİK, directly with a short explanation and the TBMM record.

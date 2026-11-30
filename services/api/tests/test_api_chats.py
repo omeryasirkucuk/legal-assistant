@@ -235,6 +235,60 @@ async def test_new_check_in_replies_directly_without_verification(monkeypatch):
         assert "checked" not in messages[-1]["meta"]
 
 
+@pytest.mark.parametrize("legacy", [False, True])
+async def test_general_explanations_use_one_model_call_and_keep_chat_context(monkeypatch, legacy):
+    questions = ["Bir dilekçede TBK gördüm, ne demek?", "Peki bunun kapsamı ne?"]
+    replies = ["TBK, Türk Borçlar Kanunu'nun kısaltmasıdır.",
+               "TBK sözleşmeleri, haksız fiili ve sebepsiz zenginleşmeyi kapsar."]
+    calls = []
+
+    async def create(role, usage, purpose, **request):
+        messages = request["messages"]
+        i = questions.index(messages[-1]["content"])
+        assert (role, purpose) == ("write", "route")
+        if i == 1:
+            assert messages[:-1] == [{"role": "user", "content": questions[0]},
+                                     {"role": "assistant", "content": replies[0]}]
+        calls.append(i)
+        usage.record("test", SimpleNamespace(cost=0.001), purpose)
+        return SimpleNamespace(content=[llm.TextBlock("text", json.dumps({
+            "kind": "explanation", "reply": replies[i],
+        }))])
+
+    async def unexpected(*args, **kwargs):
+        pytest.fail("A general explanation should bypass research planning and title generation")
+
+    monkeypatch.setattr(llm, "create", create)
+    monkeypatch.setattr(pipeline, "understand", unexpected)
+    monkeypatch.setattr(chats, "generate_title", unexpected)
+    async with await _client() as c:
+        await register_invited(c, _email("general-explanation"), "Test")
+        chat_id = (await c.post("/chats", json={"content": questions[0]})).json()["id"]
+        endpoint = f"/chats/{chat_id}/messages"
+        if legacy:
+            engine = create_async_engine(get_settings().database_url)
+            try:
+                async with async_sessionmaker(engine)() as db:
+                    db.add(Message(chat_id=uuid.UUID(chat_id), role="user", content=questions[0]))
+                    await db.flush()
+                    db.add(Message(chat_id=uuid.UUID(chat_id), role="assistant", content=replies[0],
+                                   meta={"answer": {"task": "direct"},
+                                         "trace": {"route": "law_definition"}}))
+                    await db.commit()
+            finally:
+                await engine.dispose()
+        for question in questions[1 if legacy else 0:]:
+            response = await c.post(endpoint, json={"content": question})
+            assert "event: saved" in response.text
+            assert "event: evidence" not in response.text
+        assert calls == ([1] if legacy else [0, 1])
+        messages = (await c.get(endpoint)).json()
+        assert messages[-1]["content"] == replies[-1]
+        assert messages[-1]["meta"]["answer"]["task"] == "explanation"
+        assert messages[-1]["meta"]["cost_usd"] == 0.001
+        assert "checked" not in messages[-1]["meta"]
+
+
 async def test_chat_history_omits_only_generic_check_in_warning():
     checked = {"citation_check": "source_passages", "issues": [], "claims": [
         {"sentence": "", "keys": [], "verdict": "partial", "reason": "citation_missing"}
@@ -265,14 +319,13 @@ async def test_chat_history_omits_only_generic_check_in_warning():
 
 async def test_out_of_scope_chat_bypasses_research_and_uses_message_date(monkeypatch):
     async def classify(role, usage, phase, **request):
-        assert (role, phase) == ("cheap", "understand")
+        assert (role, phase) == ("write", "route")
         assert "<today>2026-11-27</today>" in request["system"]
         assert "<yesterday>2026-11-26</yesterday>" in request["system"]
-        # The indexed-laws listing may be prefixed to the message on a populated index.
-        assert request["messages"][-1]["content"].endswith(question)
+        assert request["messages"][-1]["content"] == question
         schema = request["output_config"]["format"]["schema"]
-        assert "out_of_scope" in schema["properties"]["task"]["enum"]
-        return SimpleNamespace(content=[llm.TextBlock("text", '{"task": "out_of_scope"}')])
+        assert "out_of_scope" in schema["properties"]["kind"]["enum"]
+        return SimpleNamespace(content=[llm.TextBlock("text", '{"kind": "out_of_scope", "reply": ""}')])
 
     async def unexpected(*_args, **_kwargs):
         pytest.fail("An out-of-scope request should skip research, writing and title generation")

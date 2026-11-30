@@ -48,7 +48,9 @@ async def history(db: AsyncSession, chat: Chat, before: datetime | None = None) 
     skip_question = False
     for row in rows:
         if row.role == "assistant":
-            skip_question = ((row.meta or {}).get("answer") or {}).get("task") == "direct"
+            meta = row.meta or {}
+            skip_question = ((meta.get("answer") or {}).get("task") == "direct"
+                             and (meta.get("trace") or {}).get("route") != "law_definition")
         if not skip_question:
             selected.append(row)
         if row.role == "user":
@@ -75,8 +77,10 @@ async def previous_turn(db: AsyncSession, chat: Chat) -> Previous | None:
     """The chat's last answer, the question it answered and its sources."""
     answer = await db.scalar(select(Message).where(Message.chat_id == chat.id,
                                                    Message.role == "assistant",
-                                                   Message.meta["answer"]["task"].astext
-                                                   .is_distinct_from("direct"))
+                                                   (Message.meta["answer"]["task"].astext
+                                                    .is_distinct_from("direct"))
+                                                   | (Message.meta["trace"]["route"].astext
+                                                      == "law_definition"))
                              .order_by(Message.created_at.desc()).limit(1))
     if answer is None:
         return None
