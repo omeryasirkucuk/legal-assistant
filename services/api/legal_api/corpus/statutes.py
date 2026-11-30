@@ -96,6 +96,7 @@ CORE_REGULATIONS = [
     ("2324", ("CEZA İNFAZ KURUMLARININ YÖNETİMİ İLE CEZA VE GÜVENLİK TEDBİRLERİNİN İNFAZI "
              "HAKKINDA YÖNETMELİK")),
     # Land, cadastral and notary practice.
+    ("24645", "TAŞINMAZ TİCARETİ HAKKINDA YÖNETMELİK"),
     ("20135150", "TAPU SİCİLİ TÜZÜĞÜ"),
     ("20035960", ("TÜRK MEDENİ KANUNUNUN VELAYET, VESAYET VE MİRAS HÜKÜMLERİNİN UYGULANMASINA "
                  "İLİŞKİN TÜZÜK")),

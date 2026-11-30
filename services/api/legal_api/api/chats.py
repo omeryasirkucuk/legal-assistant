@@ -375,6 +375,7 @@ async def _launch(chat: Chat, question: Message, prepared: SimpleNamespace) -> r
         can_title = previous is None and (files or not (is_direct or article))
         title_task = None
         first_delta = None
+        final_timings: dict[str, float] = {}
         try:
             events = turn_events(text, prepared.turns, previous, holder, power=power,
                                  attachments=attachments, agenda=agenda, usage=usage,
@@ -390,10 +391,11 @@ async def _launch(chat: Chat, question: Message, prepared: SimpleNamespace) -> r
                     if event.type == "delta" and first_delta is None:
                         first_delta = round(time.monotonic() - started, 3)
                     if event.type == "final":
-                        timings = event.data.setdefault("timings", {})
+                        final_timings = dict(event.data.get("timings", {}))
                         if first_delta is not None:
-                            timings["first_delta_s"] = first_delta
-                        timings["total_s"] = round(time.monotonic() - started, 3)
+                            final_timings["first_delta_s"] = first_delta
+                        final_timings["total_s"] = round(time.monotonic() - started, 3)
+                        event.data["timings"] = final_timings
                     run.emit(event.type, event.data)
             title = _finished_title(title_task)
         finally:
@@ -411,6 +413,7 @@ async def _launch(chat: Chat, question: Message, prepared: SimpleNamespace) -> r
             if title:
                 stored_chat.title = title
             result = holder["result"]
+            result.timings.update(final_timings)
             saved = await save_answer(session, stored_chat, result)
             saved_id = str(saved.id)
             draft_id = None

@@ -16,11 +16,15 @@ from time import monotonic
 import asyncpg
 
 from legal_api import llm
-from legal_api.agent.follow import follow_references
+from legal_api.agent.follow import Followed, follow_references
 from legal_api.agent.power import POWERS, Power
 from legal_api.agent.screen import ANSWERS, NEEDED, screen
 from legal_api.agent.sources import Source, SourceFinder
-from legal_api.agent.statute_recovery import DIRECT_RULE, keep_recovered_laws, recover
+from legal_api.agent.statute_recovery import (
+    DIRECT_RULE,
+    keep_recovered_laws,
+    recover,
+)
 from legal_api.agent.understand import Understanding
 from legal_api.retrieval.hybrid import fuse
 from legal_api.retrieval.statutes import (
@@ -28,7 +32,7 @@ from legal_api.retrieval.statutes import (
     get_article,
     neighbours,
     procedure_siblings,
-    search_statutes,
+    search_statute_queries,
 )
 
 PER_QUERY = 12
@@ -46,6 +50,7 @@ SEARCH_DECISIONS = 5    # decision passages kept when the lawyer asked for decis
 SEARCH_LIVE = 6         # decisions read from live search then
 NEARBY_BUDGET_S = 3
 REFERENCE_BUDGET_S = 5
+SUPPLEMENTAL_RECOVERY_S = 10
 ISSUE_CHECK_ARTICLES = 2
 
 
@@ -72,7 +77,7 @@ async def candidates(db: asyncpg.Pool, question: str, u: Understanding) -> Candi
     """Fused search results plus the named articles."""
     queries = [question, *(phrase for _, phrase in u.issues)]
     async with db.acquire() as conn:
-        lists = [await search_statutes(conn, q, limit=PER_QUERY) for q in queries]
+        lists = await search_statute_queries(conn, queries, limit=PER_QUERY)
         hinted = [await get_article(conn, law, art) for law, art in u.statute_hints]
     by_id = {h.id: h for hits in lists for h in hits}
     scores = fuse([[h.id for h in hits] for hits in lists])
@@ -192,21 +197,20 @@ async def _issue_coverage(found: Candidates, kept: list[StatuteHit],
 async def _statute_sources(db: asyncpg.Pool, finder: SourceFinder, question: str,
                            ask: str, u: Understanding, usage: llm.Usage, progress,
                            power: Power) -> Research:
+    started = monotonic()
     progress("search", "active")
     found = await candidates(db, question, u)
+    candidates_done = monotonic()
     hits = found.hits
     progress("search", "done", count=len(hits))
     progress("screen", "active")
     screened = await screen(ask, hits, usage, NEEDED)
     answering, kept = select([(s.hit, s.p_answers) for s in screened], found,
                              power.max_articles)
-    gaps, issue_hits = await _issue_coverage(found, kept, ask, u, usage)
-    kept_by_id = {hit.id: hit for hit in [*issue_hits, *kept]}
-    kept = list(kept_by_id.values())[:power.max_articles]
-    progress("screen", "done", count=len(kept))
-    progress("references", "active")
 
-    async def adjacent() -> tuple[list[StatuteHit], list]:
+    screen_done = monotonic()
+
+    async def adjacent(kept: list[StatuteHit]) -> list[StatuteHit]:
         nearby_hits = []
         if answering:
             try:
@@ -214,25 +218,39 @@ async def _statute_sources(db: asyncpg.Pool, finder: SourceFinder, question: str
                     nearby_hits = await nearby(db, ask, kept, {h.id for h in hits}, usage)
             except TimeoutError:
                 pass
-        nearby_hits += await siblings(db, [*kept, *nearby_hits])
+        return nearby_hits + await siblings(db, [*kept, *nearby_hits])
+
+    async def references() -> list[Followed]:
         try:
             async with asyncio.timeout(REFERENCE_BUDGET_S):
-                followed = await follow_references(db, ask, answering, usage)
+                return await follow_references(db, ask, answering, usage)
         except TimeoutError:
-            followed = []
-        return nearby_hits, followed
+            return []
 
     public_hints = [hint for hint in found.missing_hints if hint[0] not in u.nonpublic_numbers]
     async with asyncio.TaskGroup() as group:
+        links = group.create_task(references())
+        gaps, issue_hits = await _issue_coverage(found, kept, ask, u, usage)
+        kept_by_id = {hit.id: hit for hit in [*issue_hits, *kept]}
+        kept = list(kept_by_id.values())[:power.max_articles]
+        screening_end = monotonic()
+        progress("screen", "done", count=len(kept))
+        progress("references", "active")
+        # Give unnamed, supplemental discovery a shorter window when local law already
+        # directly answers part of an ordinary consultation. Explicit requests and missing
+        # named provisions keep the full budget.
+        supplemental_recovery = (power.name != "deep" and u.task in {"consultation", "review"}
+                                 and not public_hints and bool(answering))
         recovery = group.create_task(recover(
             finder, public_hints, gaps, ask, usage, blocked_numbers=u.nonpublic_numbers,
-            known_laws=[law for law, _ in u.statute_hints]))
-        links = group.create_task(adjacent())
+            known_laws=[law for law, _ in u.statute_hints],
+            budget_s=SUPPLEMENTAL_RECOVERY_S if supplemental_recovery else None))
+        neighbours_found = group.create_task(adjacent(kept))
 
     public, discovery_status = recovery.result()
     keep_recovered_laws(public)
-    nearby_hits, followed = links.result()
-    kept += nearby_hits
+    followed = links.result()
+    kept += neighbours_found.result()
     progress("references", "done", count=len(followed) + len(public))
     sources = [finder.article_source(h) for h in kept]
     existing = {(h.statute_id, h.label) for h in kept} | {
@@ -243,6 +261,12 @@ async def _statute_sources(db: asyncpg.Pool, finder: SourceFinder, question: str
         f.hit, (finder.article_source(f.by).evidence.citation, f.sentence.strip())) for f in followed]
     return Research(sources, {
         "candidates": len(hits), "local_coverage_gaps": [name for name, _ in gaps],
+        "statute_stages_s": {
+            "candidates": round(candidates_done - started, 3),
+            "screen": round(screen_done - candidates_done, 3),
+            "issue_coverage": round(screening_end - screen_done, 3),
+            "references_and_recovery": round(monotonic() - screening_end, 3),
+        },
         "official_statute_recovery": discovery_status,
         "live_statutes": [f"{p.statute.number}/{p.article.label}" for p in public],
         "answering": [f"{h.law_number}/{h.label}" for h in answering],

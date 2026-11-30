@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.19.2 · 2026-11-30
+
+- Lead document consultations with the conclusion, contract-specific risks, and ordered next steps. Keep significant clauses and visible gaps beside the decision they affect.
+- Research the real-estate brokerage regulation through the local index and cite the Ministry’s EİDS guidance for residential listing permission revocation.
+- Batch statute query embeddings, overlap reference checks with issue screening, bound supplemental discovery, and save first-text and final generation times for every chat path.
+
 ## 0.19.1 · 2026-11-30
 
 - Send attached photos with their filenames to OpenRouter and other OpenAI-compatible answer models. Ask the model to identify relevant visible clauses, blank fields and unreadable areas by file.

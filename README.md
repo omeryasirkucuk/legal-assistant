@@ -27,6 +27,10 @@ When you attach contract photos to a chat, the answer model receives the images 
 filenames. The answer can identify visible clauses and blank fields by file and report which
 parts it cannot read. Chat answers can include up to five JPEG, PNG, GIF or WebP images of
 up to 5 MiB each. OpenAI-compatible deployments require a model with image input support.
+Document consultations lead with the answer, connect the relevant clauses and visible gaps
+to each risk, and give ordered next steps when requested. The local statute index includes
+the Taşınmaz Ticareti Hakkında Yönetmelik (`R24645`). For questions about revoking Turkish
+property listing permissions, the Ministry’s EİDS explanation is also available as a source.
 
 An explicit request for an article's text, such as `6098 sayılı Kanun madde 344`, checks
 the local index first and can retrieve an unindexed article from official consolidated legislation.
@@ -95,8 +99,12 @@ has a shared budget of 14 seconds for petitions, explicit searches and deep rese
 The chat keeps completed source evaluations and returns linked decisions if the prose for
 an explicit precedent search takes too long. A slow citation support check marks affected
 statements for review while preserving the answer and its citations. The final event reports
-`first_delta_s` when text streamed and `total_s` for the generation run. Saved answer traces
-include separate durations for statute and case-law research.
+`first_delta_s` when text streamed and `total_s` for the generation run. The same timing
+fields are stored with the answer. Research batches statute query embeddings and overlaps
+reference checks with issue coverage. When local law already answers part of a fast or
+balanced consultation, unnamed supplemental statute discovery has a 10-second budget.
+Missing named provisions and deep research retain the full budget. Saved traces include separate durations for candidate
+search, screening, issue coverage, reference recovery and case-law research.
 
 The offline retrieval regression measures statute and case-law ranking against the synthetic
 questions in `eval/regression/questions.jsonl`. With the dedicated local corpus loaded and

@@ -1,5 +1,11 @@
 # Local changelog
 
+## 0.19.2 · 2026-11-30
+
+- Rebuild using the normal release script, then index the added regulation with `python -m legal_api.corpus.statutes --regulations 24645` in the production API Compose environment. Verify `R24645` articles 14, 15, and 20. Existing research cache keys are refreshed and no schema migration is required.
+- The golden answer rubric includes a synthetic exclusive-agency and EİDS dispute.
+- Saved message timings and final stream events use the same generation clock. The answer trace separates candidate search, screening, issue coverage, and reference recovery.
+
 ## 0.19.1 · 2026-11-30
 
 - Chat completion requests preserve image attachments as multipart user content. Text-only requests retain their existing format.

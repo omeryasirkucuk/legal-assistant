@@ -335,7 +335,8 @@ def keep_recovered_laws(provisions: list[Provision]) -> None:
 
 async def recover(finder: SourceFinder, hints: list[tuple[str, str]],
                   issues: list[tuple[str, str]], question: str, usage: llm.Usage, *,
-                  blocked_numbers: set[str] | None = None, known_laws: list[str] | None = None
+                  blocked_numbers: set[str] | None = None, known_laws: list[str] | None = None,
+                  budget_s: float | None = None
                   ) -> tuple[list[Provision], str]:
     if get_settings().protected_data:
         return [], "disabled"
@@ -375,8 +376,9 @@ async def recover(finder: SourceFinder, hints: list[tuple[str, str]],
     topic_jobs = [asyncio.create_task(topic_after_named(name, phrase)) for name, phrase in topics]
     jobs = [*named_jobs, *topic_jobs]
     pending = set(jobs)
+    budget = RECOVERY_BUDGET_S if budget_s is None else budget_s
     try:
-        _, pending = await asyncio.wait(jobs, timeout=RECOVERY_BUDGET_S)
+        _, pending = await asyncio.wait(jobs, timeout=budget)
     finally:
         for job in pending:
             job.cancel()

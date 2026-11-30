@@ -7,6 +7,7 @@ the citation shown to the user; the document text is what the model reads and ci
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 import asyncpg
@@ -14,6 +15,8 @@ import asyncpg
 from legal_api import llm
 from legal_api.agent.case_law import Match, case_passages
 from legal_api.grounding.evidence import Evidence, EvidenceLedger
+from legal_api.grounding.normalize import tr_fold
+from legal_api.locale import message
 from legal_api.retrieval.instruments import find_instrument
 from legal_api.retrieval.statutes import StatuteHit, get_article, neighbours, search_statutes
 from legal_api.sources.bedesten_decisions import BedestenDecisions
@@ -31,6 +34,25 @@ class Source:
     document: str
     case_match: Match | None = None
     source_status: str = ""
+
+
+def eids_guidance(question: str, ledger: EvidenceLedger) -> Source | None:
+    """The Ministry's published explanation of what revoking a listing permission does."""
+    text = tr_fold(question).replace("ı", "i")
+    eids = re.search(r"\beids\b", text)
+    listing = re.search(r"\bilan", text)
+    revocation = re.search(r"\b(iptal|geri al|kaldir)", text)
+    property_portal = (re.search(r"\be[- ]?devlet\w*", text)
+                       and re.search(r"\b(emlak|tasinmaz|konut|ev\b)", text))
+    if not (listing and revocation and (eids or property_portal)):
+        return None
+    excerpt = message("official_guidance", "eids_text")
+    evidence = ledger.add_record(
+        source_id="ticaret:eids:ilan-izni-iptali", kind="official",
+        citation=message("official_guidance", "eids_citation"), text=excerpt,
+        url="https://afyon.ticaret.gov.tr/haberler/elektronik-ilan-dogrulama-sistemi-eids-nedir-nasil-kullanilir",
+    )
+    return Source(evidence, excerpt)
 
 
 TITLE_PREFIX = "Article title: "

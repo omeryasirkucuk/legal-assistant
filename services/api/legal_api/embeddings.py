@@ -47,3 +47,10 @@ def embed_passages(texts: list[str], batch_size: int = 128) -> list[list[float]]
 def embed_query(text: str) -> list[float]:
     with _encode_lock:
         return _model().encode(f"query: {text}", normalize_embeddings=True).tolist()
+
+
+def embed_queries(texts: list[str]) -> list[list[float]]:
+    with _encode_lock:
+        vectors = _model().encode([f"query: {text}" for text in texts],
+                                  normalize_embeddings=True, show_progress_bar=False)
+    return vectors.tolist()

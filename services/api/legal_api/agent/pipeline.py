@@ -28,7 +28,7 @@ from legal_api.agent.atoms import Segment
 from legal_api.agent.power import POWERS, Power
 from legal_api.agent.research import Research
 from legal_api.agent.research_cache import research
-from legal_api.agent.sources import Source, SourceFinder
+from legal_api.agent.sources import Source, SourceFinder, eids_guidance
 from legal_api.agent.statute_recovery import exact_source
 from legal_api.agent.understand import Understanding, understand
 from legal_api.agent.write import MAX_TOKENS, Written, assemble, write
@@ -298,6 +298,8 @@ async def answer_events(question: str, history: list[dict] | None = None,
                      + len(u.penalties) + (1 if u.court_costs else 0))
             found.trace["calculations"] = count
             yield step_event("calculate", "done", count=count)
+        if guidance := eids_guidance(search_text or question, ledger):
+            found.sources.insert(0, guidance)
         if prior_sources:
             refreshed = {_authority_identity(s) for s in found.sources}
             retained = [replace(s, evidence=ledger.retain(s.evidence)) for s in prior_sources

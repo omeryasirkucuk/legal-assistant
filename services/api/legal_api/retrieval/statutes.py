@@ -13,7 +13,7 @@ from datetime import datetime
 
 import asyncpg
 
-from legal_api.embeddings import embed_query
+from legal_api.embeddings import embed_queries, embed_query
 from legal_api.grounding.normalize import tr_fold
 from legal_api.locale import law_abbreviations
 from legal_api.retrieval.hybrid import fuse
@@ -63,8 +63,22 @@ def _hit(row: asyncpg.Record, score: float = 0.0) -> StatuteHit:
 
 async def search_statutes(conn: asyncpg.Connection, query: str, limit: int = 10,
                           laws: list[str] | None = None) -> list[StatuteHit]:
-    fts = [r["id"] for r in await conn.fetch(_FTS_SQL, query, CANDIDATES, laws)]
     vector = await asyncio.to_thread(embed_query, query)
+    return await _rank_statutes(conn, query, vector, limit, laws)
+
+
+async def search_statute_queries(conn: asyncpg.Connection, queries: list[str],
+                                 limit: int) -> list[list[StatuteHit]]:
+    if not queries:
+        return []
+    vectors = await asyncio.to_thread(embed_queries, queries)
+    return [await _rank_statutes(conn, query, vector, limit, None)
+            for query, vector in zip(queries, vectors, strict=True)]
+
+
+async def _rank_statutes(conn: asyncpg.Connection, query: str, vector: list[float],
+                         limit: int, laws: list[str] | None) -> list[StatuteHit]:
+    fts = [r["id"] for r in await conn.fetch(_FTS_SQL, query, CANDIDATES, laws)]
     vec = [r["id"] for r in await conn.fetch(_VECTOR_SQL, vector, CANDIDATES, laws)]
     scores = fuse([fts, vec])
     rows = {r["id"]: r for r in await conn.fetch(_ROWS_SQL, list(scores))}

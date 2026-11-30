@@ -328,6 +328,8 @@ async def test_explicit_article_text_is_served_with_its_source(monkeypatch):
         messages = (await c.get(f"/chats/{chat_id}/messages")).json()
         assert "Yerel dizinden alınan örnek madde metni." in messages[-1]["content"]
         assert messages[-1]["evidence"][0]["url"] == "https://example.com/article"
+        assert 0 <= messages[-1]["meta"]["timings"]["first_delta_s"] <= (
+            messages[-1]["meta"]["timings"]["total_s"])
 
 
 @pytest.mark.parametrize("document", [None, "attachment", "inline"])

@@ -194,11 +194,13 @@ async def test_gap_planner_adds_a_verified_title_without_an_article_hint(monkeyp
     assert ("search", "4982") not in official.calls
 
 
-async def test_upstream_failure_and_timeout_preserve_completed_provisions(monkeypatch):
+@pytest.mark.parametrize("custom_budget", [False, True])
+async def test_upstream_failure_and_timeout_preserve_completed_provisions(monkeypatch, custom_budget):
     monkeypatch.setattr(statute_recovery, "get_settings",
                         lambda: SimpleNamespace(protected_data=False))
     monkeypatch.setattr(statute_recovery, "screen", _approved)
-    monkeypatch.setattr(statute_recovery, "RECOVERY_BUDGET_S", 0.02)
+    if not custom_budget:
+        monkeypatch.setattr(statute_recovery, "RECOVERY_BUDGET_S", 0.02)
     official = Official({
         "4982": (_reference("4982", "Bilgi Edinme Hakkı Kanunu"), "MADDE 11 – Başvuru yapılır."),
         "3218": SourceError("source unavailable"),
@@ -213,7 +215,7 @@ async def test_upstream_failure_and_timeout_preserve_completed_provisions(monkey
     monkeypatch.setattr(official, "search", slow)
     found, status = await statute_recovery.recover(
         _finder(official), [("4982", "11"), ("3218", "1"), ("4054", "3")], [],
-        "Başvuru", llm.Usage())
+        "Başvuru", llm.Usage(), budget_s=0.02 if custom_budget else None)
     assert [p.statute.number for p in found] == ["4982"]
     assert status == "partial"
 
