@@ -19,9 +19,10 @@ browser action. Client-derived search terms stay in the local indexes.
 Protected mode disables OpenRouter routing, the external decision model, case-derived live
 source requests and UI changes to the inference endpoint. Quote matching and quantity checks
 still run in the API. Case law coverage depends on the local decision corpus. Configure and
-test the compatible endpoint with synthetic Turkish matters before use. The current compatible
-provider path sends text. Keep scanned documents and images available to the user in the file
-viewer and provide extracted text when their contents are needed for an answer.
+test the compatible endpoint with synthetic Turkish matters before use. Chat answers send
+attached images to the configured answer model alongside text. Configure image input support
+for the answer model when users need to discuss photos. Scanned PDFs still need a text layer
+for their text to be extracted.
 
 ## Enable protected mode
 

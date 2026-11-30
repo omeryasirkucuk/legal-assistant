@@ -1,12 +1,18 @@
+import base64
+import io
 import json
 
 import httpx
 import pytest
+from PIL import Image
 
 from legal_api import llm
 from legal_api.agent.atoms import CitationStream, openai_segments_from
 from legal_api.agent.sources import Source
+from legal_api.agent.understand import Understanding
+from legal_api.agent.write import write
 from legal_api.config import Settings
+from legal_api.files.context import MAX_IMAGE_BYTES, Attachment, for_writer
 from legal_api.grounding.evidence import Evidence
 
 
@@ -126,6 +132,61 @@ async def test_openai_stream_yields_text_and_final_usage(monkeypatch):
     assert items[-1].content[0].text == "Seven days [[E1]]"
     assert items[-1].usage.input_tokens == 8
     assert usage.calls[0]["output"] == 3
+
+
+async def test_chat_writer_sends_each_contract_photo_to_openrouter(monkeypatch):
+    settings = _settings()
+    settings.decision_api_key = "test-token"
+    settings.write_route = "vision-writer"
+    monkeypatch.setattr(llm, "get_settings", lambda: settings)
+    photos = []
+    for page in range(1, 5):
+        image = io.BytesIO()
+        Image.new("RGB", (8, 8), (page * 50, 0, 0)).save(image, format="JPEG")
+        photos.append(Attachment(f"page-{page}.jpg", "image/jpeg", "", image.getvalue()))
+    document = Attachment("notes.txt", "text/plain", "Case notes")
+    oversized = Attachment("oversized.jpg", "image/jpeg", "", bytes(MAX_IMAGE_BYTES + 1))
+    question = "What does the contract say about its term?"
+    seen = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        seen.append(json.loads(request.content))
+        return httpx.Response(200, text=(
+            'data: {"choices":[{"delta":{"content":"Contract reviewed."},"finish_reason":"stop"}]}\n\n'
+        ))
+
+    transport = httpx.MockTransport(respond)
+    monkeypatch.setattr(llm, "openai_client", lambda _: httpx.AsyncClient(
+        base_url="https://openrouter.test", transport=transport))
+
+    result = [item async for item in write(
+        question, Understanding(), [], llm.Usage(),
+        context=for_writer([document, *photos, oversized]),
+    )]
+
+    assert len(seen) == 1
+    assert seen[0]["model"] == "vision-writer"
+    assert seen[0]["provider"] == {"data_collection": "deny"}
+    content = seen[0]["messages"][-1]["content"]
+    assert "Case notes" in content[1]["text"]
+    for index, photo in enumerate(photos):
+        label, image = content[2 + 2 * index:4 + 2 * index]
+        assert photo.name in label["text"]
+        assert image["type"] == "image_url"
+        prefix, encoded = image["image_url"]["url"].split(",", 1)
+        assert prefix == "data:image/jpeg;base64"
+        assert base64.b64decode(encoded) == photo.image
+    assert "oversized.jpg" in content[-2]["text"]
+    assert question in content[-1]["text"]
+    assert result[-1].text == "Contract reviewed."
+
+
+def test_text_only_document_completion_keeps_flattened_source_text():
+    content = [
+        {"type": "document", "title": "E1", "source": {"type": "text", "data": "Statute"}},
+        {"type": "text", "text": "Question"},
+    ]
+    assert llm._openai_content(content) == "\n<E1>\nStatute\n</E1>\n\nQuestion"
 
 
 def test_a_marker_cites_only_the_sentence_before_it():

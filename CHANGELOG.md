@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.19.1 · 2026-11-30
+
+- Send attached photos with their filenames to OpenRouter and other OpenAI-compatible answer models. Ask the model to identify relevant visible clauses, blank fields and unreadable areas by file.
+- Identify images excluded by the request limits so the answer can report which files it could not inspect.
+
 ## 0.19.0 · 2026-11-30
 
 - Look up official titles in a local legislation directory before searching Bedesten by title. The directory stores public metadata and uses separate indexed exact and near-title lookups.

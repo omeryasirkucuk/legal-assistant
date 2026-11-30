@@ -173,7 +173,7 @@ class Completion:
     stop_reason: str | None = None
 
 
-def _content_text(content: Any) -> str:
+def _openai_content(content: Any) -> str | list[dict]:
     if isinstance(content, str):
         return content
     if not isinstance(content, list):
@@ -183,12 +183,19 @@ def _content_text(content: Any) -> str:
         if not isinstance(block, dict):
             continue
         if block.get("type") == "text":
-            parts.append(block.get("text", ""))
+            parts.append({"type": "text", "text": block.get("text", "")})
         elif block.get("type") == "document":
             source = block.get("source", {})
             title = block.get("title", "Source")
-            parts.append(f"\n<{title}>\n{source.get('data', '')}\n</{title}>\n")
-    return "\n".join(parts)
+            text = f"\n<{title}>\n{source.get('data', '')}\n</{title}>\n"
+            parts.append({"type": "text", "text": text})
+        elif block.get("type") == "image":
+            source = block["source"]
+            url = f"data:{source['media_type']};base64,{source['data']}"
+            parts.append({"type": "image_url", "image_url": {"url": url}})
+    if any(part["type"] == "image_url" for part in parts):
+        return parts
+    return "\n".join(part["text"] for part in parts)
 
 
 def _openai_payload(model: str, params: dict, *, stream: bool = False,
@@ -202,7 +209,8 @@ def _openai_payload(model: str, params: dict, *, stream: bool = False,
     if system:
         formatted.append({"role": "system", "content": system})
     for message in messages:
-        formatted.append({"role": message["role"], "content": _content_text(message.get("content"))})
+        content = _openai_content(message.get("content"))
+        formatted.append({"role": message["role"], "content": content})
     payload = {"model": model, "messages": formatted, **params}
     if output_config and output_config.get("format", {}).get("type") == "json_schema":
         payload["response_format"] = {

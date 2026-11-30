@@ -23,6 +23,11 @@ treated as document content. Analysis, writing, the agenda and calculations shar
 Istanbul calendar date when the message was received. For example, on 27 November 2026,
 “dün” in that message refers to 26 November 2026. Explicit dates in the case are preserved.
 
+When you attach contract photos to a chat, the answer model receives the images with their
+filenames. The answer can identify visible clauses and blank fields by file and report which
+parts it cannot read. Chat answers can include up to five JPEG, PNG, GIF or WebP images of
+up to 5 MiB each. OpenAI-compatible deployments require a model with image input support.
+
 An explicit request for an article's text, such as `6098 sayılı Kanun madde 344`, checks
 the local index first and can retrieve an unindexed article from official consolidated legislation.
 For other answers the assistant checks whether local provisions support each material issue. It

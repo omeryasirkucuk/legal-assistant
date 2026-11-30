@@ -47,17 +47,20 @@ def for_understanding(message: str, attachments: list[Attachment]) -> str:
 
 def for_writer(attachments: list[Attachment]) -> list[dict]:
     blocks: list[dict] = []
+    terms = attachment_terms()
     images = 0
     for a in attachments:
         if a.image is not None and a.media_type in IMAGE_TYPES and images < MAX_IMAGES \
                 and len(a.image) <= MAX_IMAGE_BYTES:
             images += 1
-            blocks.append({"type": "text", "text": attachment_terms()["image"].format(name=a.name)})
+            blocks.append({"type": "text", "text": terms["image"].format(name=a.name)})
             blocks.append({"type": "image", "source": {
                 "type": "base64", "media_type": a.media_type,
                 "data": base64.b64encode(a.image).decode()}})
         elif a.image is None:
             blocks.append({"type": "text", "text": _doc(a, WRITE_CHARS)})
+        else:
+            blocks.append({"type": "text", "text": terms["image_unavailable"].format(name=a.name)})
     if blocks:
-        blocks.insert(0, {"type": "text", "text": attachment_terms()["intro"]})
+        blocks.insert(0, {"type": "text", "text": terms["intro"]})
     return blocks

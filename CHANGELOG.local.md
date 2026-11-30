@@ -1,5 +1,10 @@
 # Local changelog
 
+## 0.19.1 · 2026-11-30
+
+- Chat completion requests preserve image attachments as multipart user content. Text-only requests retain their existing format.
+- Rebuild with the normal release script. Existing stored photos can be attached again. No schema or corpus changes are required.
+
 ## 0.19.0 · 2026-11-30
 
 - Migration `d8cf49ba6a42` creates the public title directory and its sync checkpoints. The release script runs the initial sync while the current API keeps serving.
