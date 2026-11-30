@@ -1,5 +1,9 @@
 # Local changelog
 
+## 0.19.5 · 2026-11-30
+
+- The chat uses the Turkish law abbreviation list and the bundled law glossary before model routing. Deploy with the regular release script. Verify both TBK phrasings and a question about an individual article.
+
 ## 0.19.4 · 2026-11-30
 
 - Clarification replies are matched against the choices in the saved preceding answer. Deploy with the regular release script. Existing chats require no schema or corpus changes.

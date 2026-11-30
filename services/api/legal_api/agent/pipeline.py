@@ -100,9 +100,8 @@ class WrittenResult:
                              for s in self.written.segments]}
 
 
-async def direct_events(question: str, kind: str, usage: llm.Usage, result: dict | None,
-                        started: float) -> AsyncIterator[Event]:
-    reply = chat_turns()[kind]["reply"]
+async def direct_events(question: str, kind: str, reply: str, usage: llm.Usage,
+                        result: dict | None, started: float) -> AsyncIterator[Event]:
     res = WrittenResult(question, Understanding(task="direct"),
                         Written([Segment(reply)], reply, []), EvidenceLedger(), usage,
                         {"total_s": round(time.monotonic() - started, 1)}, {"route": kind})
@@ -190,7 +189,8 @@ async def answer_events(question: str, history: list[dict] | None = None,
         if u.task == "out_of_scope":
             yield Event("route", {"kind": "direct"})
             yield step_event("analyse", "done")
-            async for event in direct_events(question, u.task, usage, result, started):
+            reply = chat_turns()[u.task]["reply"]
+            async for event in direct_events(question, u.task, reply, usage, result, started):
                 yield event
             return
         if u.task == "workspace":

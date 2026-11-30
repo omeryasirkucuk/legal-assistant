@@ -32,6 +32,11 @@ to each risk, and give ordered next steps when requested. The local statute inde
 the Taşınmaz Ticareti Hakkında Yönetmelik (`R24645`). For questions about revoking Turkish
 property listing permissions, the Ministry’s EİDS explanation is also available as a source.
 
+Standalone queries such as `TBK ne demek?` and `Bir dilekçede TBK gördüm, ne demek?`
+use a bundled glossary for common statute abbreviations. The chat gives the full name,
+law number, a short description and the TBMM record without calling a model. Questions
+about an article or how the law applies to a case go through source research.
+
 An explicit request for an article's text, such as `6098 sayılı Kanun madde 344`, checks
 the local index first and can retrieve an unindexed article from official consolidated legislation.
 For other answers the assistant checks whether local provisions support each material issue. It
@@ -81,7 +86,7 @@ statute index, decision passages and other sources not in the database kept in t
 A row expires after 14 days (`CACHED_RESEARCH_TTL_DAYS`), is emptied by every statute corpus
 sync, and a row whose references no longer resolve is rebuilt by a fresh research run; the
 table is capped at 20,000 rows (`CACHED_RESEARCH_ROWS`). Follow-up, reformat and direct turns
-and protected mode are never cached, and understanding and writing always run, so a repeated
+and protected mode are never cached. A cache hit reuses only research, so a repeated researched
 question still pays one understand and one write call. The answer trace records
 `cache: hit | miss | stale`.
 

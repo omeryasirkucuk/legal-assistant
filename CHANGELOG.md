@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.19.5 · 2026-11-30
+
+- Answer standalone questions about common statute abbreviations, including TBK, HMK and İİK, directly with a short explanation and the TBMM record.
+
 ## 0.19.4 · 2026-11-30
 
 - Recognize submitted chat choices as clarifications. Focus the next answer on what the selections change or confirm, with relevant verified citations and any additional question answered.
