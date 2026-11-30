@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.19.4 · 2026-11-30
+
+- Recognize submitted chat choices as clarifications. Focus the next answer on what the selections change or confirm, with relevant verified citations and any additional question answered.
+
 ## 0.19.3 · 2026-11-30
 
 - Keep the governing real-estate regulation and Turkish Code of Obligations provisions in focused EİDS and exclusive-agency consultations. Shorten additional statute discovery when the full local set is available.

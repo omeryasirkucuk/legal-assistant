@@ -1,5 +1,9 @@
 # Local changelog
 
+## 0.19.4 · 2026-11-30
+
+- Clarification replies are matched against the choices in the saved preceding answer. Deploy with the regular release script. Existing chats require no schema or corpus changes.
+
 ## 0.19.3 · 2026-11-30
 
 - The existing corpus supports this release. Deploy with the regular release script and verify the six local provisions and the new supplemental time budget using the EİDS benchmark.

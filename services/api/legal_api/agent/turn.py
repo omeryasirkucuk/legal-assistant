@@ -57,8 +57,11 @@ async def turn_events(message: str, history: list[dict], previous: Previous | No
     started = monotonic()
     usage = usage if usage is not None else llm.Usage()
     just_asked = bool(previous and (previous.answer or {}).get("asked"))
+    clarification = _clarification_reply(message, previous) if previous and not just_asked else ""
     yield step_event("understand")
     kind = None if attachments else direct_intent(message)
+    if clarification:
+        kind = "followup"
     exact = kind is None and not (attachments or just_asked) and article_request(message)
     if kind is None:
         if exact or attachments or (previous and (previous.answer or {}).get("task") == "workspace"):
@@ -85,13 +88,16 @@ async def turn_events(message: str, history: list[dict], previous: Previous | No
                                just_asked=True, agenda=agenda, workspace=workspace,
                                style_loader=style_loader, today=today)
     elif kind == "followup" and previous:
-        events = answer_events(message, history, result,
-                               search_text=followup_request(previous.question, message),
+        context = (f"<previous_question>{escape(previous.question)}</previous_question>\n"
+                   f"<previous_answer>{escape(previous.short[:6000])}</previous_answer>")
+        search_text = followup_request(previous.question, message)
+        if clarification:
+            choices = f"<clarification_reply>{escape(clarification)}</clarification_reply>"
+            context += f"\n{choices}"
+            search_text += f"\n{choices}"
+        events = answer_events(message, history, result, search_text=search_text,
                                prior_sources=_cited_authorities(previous),
-                               followup_context=(f"<previous_question>{escape(previous.question)}"
-                                                 "</previous_question>\n"
-                                                 f"<previous_answer>{escape(previous.short[:6000])}"
-                                                 "</previous_answer>"), usage=usage,
+                               followup_context=context, usage=usage,
                                style=style, power=power, attachments=attachments,
                                just_asked=just_asked, agenda=agenda, workspace=workspace,
                                style_loader=style_loader, today=today)
@@ -105,6 +111,20 @@ async def turn_events(message: str, history: list[dict], previous: Previous | No
     async with aclosing(events):
         async for event in events:
             yield event
+
+
+def _clarification_reply(message: str, previous: Previous) -> str:
+    """Match the composer's leading question-and-option lines against the prior answer."""
+    remaining = message
+    picked = []
+    for item in (previous.answer or {}).get("clarify") or []:
+        for option in item["options"]:
+            choice = f'{item["question"]} {option}'
+            if remaining == choice or remaining.startswith(choice + "\n"):
+                picked.append(choice)
+                remaining = remaining[len(choice) + 1:]
+                break
+    return "\n".join(picked)
 
 
 def _cited_authorities(previous: Previous) -> list[Source]:
